@@ -24,14 +24,14 @@ test('sync reconciles remotely shelved and added skills', t=>{
   mkdirSync(join(other,'skills','added'));
   writeFileSync(join(other,'skills','added','SKILL.md'),'---\nname: added\ndescription: Added fixture\n---\n');
   git(other,'add','.');git(other,'commit','-m','change active selection');git(other,'push');
-  const result=s.run('sync');assert.equal(result.status,0,result.stderr);
+  const result=s.run('sync','--yes');assert.equal(result.status,0,result.stderr);
   for(const client of ['.codex','.agents']) {
     assert.throws(()=>lstatSync(join(s.home,client,'skills','old')),{code:'ENOENT'});
     assert.throws(()=>lstatSync(join(s.home,client,'skills','deleted')),{code:'ENOENT'});
     assert.ok(existsSync(join(s.home,client,'skills','added','SKILL.md')));
   }
   appendFileSync(join(s.repo,'skills','added','SKILL.md'),'\nLocal update\n');
-  const push=s.run('sync','Update standalone Git library');assert.equal(push.status,0,push.stderr);
+  const push=s.run('sync','Update standalone Git library','--yes');assert.equal(push.status,0,push.stderr);
   assert.equal(existsSync(join(s.repo,'.claude-plugin')),false);
   assert.equal(s.run('doctor','--json').status,0);
 });

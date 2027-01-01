@@ -56,6 +56,11 @@ archives, not the small runtime. The
 also produces a `skillport-runtime` Actions artifact on tags or manual runs;
 it does not automatically attach files to a GitHub release or publish to npm.
 
+**No GitHub Actions access, or a locked-down laptop?** Use the full repository
+instead: `git clone`, or **Code → Download ZIP** on GitHub and extract it. It
+contains the same `bin/` folder, so the install commands below work unchanged
+when run from it. See [Windows and work laptops](INSTALL.md#windows-and-work-laptops).
+
 ### 2. Choose your library and clients
 
 These examples configure **Codex only** and explicitly add the small shelf
@@ -116,6 +121,7 @@ skills shelf                   # Browse stored skills and descriptions
 skills unshelve my-skill        # Activate a shelved skill
 skills shelve my-skill          # Put an active skill away
 skills doctor                  # Check skills and selected integrations
+skills scan                    # Security-check every active and shelved skill
 ```
 
 With the optional shelf manager active, ask for a skill you need; it can search
@@ -134,12 +140,14 @@ snapshots. The shelf manager itself cannot be shelved.
 ```sh
 skills new my-skill
 # Edit skills/my-skill/SKILL.md in your library.
+skills scan my-skill
 skills link
 skills doctor
 ```
 
 `new` creates only `SKILL.md` by default. You can also copy an existing skill
-folder into the library’s `skills/` directory and run `skills link`.
+folder into the library’s `skills/` directory, then run `skills scan` and
+`skills link`. `link` refuses to connect a skill that fails the security check.
 
 HTML usage guides are optional: use `skills usecases my-skill`, or add
 `--use-cases` to `new` or `import`. Imported supporting files, including HTML
@@ -171,6 +179,29 @@ commands. If blocked, inspect the reported content before retrying with the
 printed `--reviewed <token>`. Use the same commit and options on the retry.
 Review approval is bound to the imported content and rule version; editing a
 reviewed skill invalidates it. Pattern checks are not a security guarantee.
+
+### Every skill is checked on the way in
+
+The same security check guards every way a skill can arrive, not just `import`:
+
+| How a skill arrives | When it is checked | If it is flagged |
+| --- | --- | --- |
+| `skills import` | Before anything goes live | Import stops and prints a review token |
+| `skills unshelve` | Before the skill moves out of `shelf/` | Unshelve stops |
+| Dropped into `skills/`, written by an AI client, or pulled with Git | `skills doctor`, `skills link`, `skills install` and `skills sync` | Doctor reports an error; link, install and sync refuse to continue |
+
+Run `skills scan` to check everything now, or `skills scan <name>` for one skill.
+A flagged skill is not deleted. Read it, then either remove it or accept it on
+this machine with `skills scan <name> --reviewed <token>`. The acceptance covers
+those exact files and is stored in `.skillport/reviews.json`, which is never
+published. Change a file and the skill needs review again.
+
+The check looks at every file in a skill, not just Markdown: hidden Unicode,
+instructions that override the agent or hide actions from you, download-and-run
+commands for macOS, Linux and Windows PowerShell, credentials sent elsewhere,
+compiled files, and symbolic links. Install commands and startup entries are
+reported as notes without blocking. It is a safety net, not a guarantee: read any
+skill you did not write.
 
 Standalone imports save files locally without creating a Git repository.
 Git-backed imports commit the additions; unrelated staged changes block the
@@ -235,10 +266,14 @@ This differs from the standalone runtime’s empty default.
 skills sync "Update my skills"
 ```
 
-`sync` stages **all repository changes**, commits them, pulls with rebase,
-reconciles active links, and pushes to the configured upstream. Review
-`git status` first. It does not initialize a repository, configure an upstream,
-or give you permission to push to this public template.
+`sync` shows the files it is about to publish, grouped by folder, and asks for
+confirmation (pass `--yes` in a script). It refuses to continue while a skill
+fails the security check, or while private-looking files such as `.env`, `*.pem`,
+`*.key` or `.skillport/` are waiting to be committed. It then stages **all
+repository changes**, commits them, pulls with rebase, reconciles active links,
+and pushes to the configured upstream. It does not initialize a repository,
+configure an upstream, or give you permission to push to this public template.
+Use a private repository if the library holds anything from work.
 
 Marketplace metadata is optional for filesystem-only Git libraries. When a
 plugin manifest exists, installation can adopt the GitHub origin identity, doctor

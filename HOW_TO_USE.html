@@ -392,7 +392,7 @@
           <p class="muted">Your skills live in <code>~/skillport/skills/</code>. Most local AI tools connect directly to it. You do not copy every skill into every app.</p>
 
           <div class="callout good">
-            <strong>The everyday loop:</strong> add or edit a skill → run <code>skills sync</code> → refresh the AI client if needed.
+            <strong>The everyday loop:</strong> add or edit a skill → run <code>skills scan</code> → run <code>skills sync</code> → refresh the AI client if needed.
           </div>
 
           <h3>What do you want to do?</h3>
@@ -418,7 +418,7 @@
           <table class="surface-table">
             <thead><tr><th>Client</th><th>How it receives skills</th></tr></thead>
             <tbody>
-              <tr><td><strong>Claude Code, Codex, Copilot CLI, VS Code, Antigravity</strong></td><td>One <code>skills link</code> in Setup wires whichever of these five are installed</td></tr>
+              <tr><td><strong>Claude Code, Codex, Copilot CLI, VS Code, Antigravity</strong></td><td>One <code>skills install</code> in Setup wires whichever of these five are installed</td></tr>
               <tr><td><strong>Claude Cowork</strong></td><td>GitHub plugin marketplace</td></tr>
               <tr><td><strong>Claude Desktop Chat / claude.ai</strong></td><td>Manual ZIP upload</td></tr>
             </tbody>
@@ -436,7 +436,7 @@
           <article class="step">
             <div class="step-number">1</div>
             <h3>Install the basics</h3>
-            <p>Install Git, GitHub CLI, and Node.js 20 or newer. Then sign in to GitHub:</p>
+            <p>Install <strong>Node.js 20 or newer</strong>, plus Git and the GitHub CLI for the repository route below. Then sign in to GitHub:</p>
             <pre class="command"><code>gh auth login</code><button class="copy">Copy</button></pre>
             <label class="check"><input type="checkbox" data-check="setup-auth"> I signed in to GitHub</label>
           </article>
@@ -445,31 +445,33 @@
             <h3>Use your template copy</h3>
             <p>On the public Skillport page, choose <strong>Use this template</strong> to create your own repository first. Then clone that copy:</p>
             <pre class="command"><code>gh repo clone YOUR_GITHUB_USERNAME/YOUR_REPOSITORY ~/skillport</code><button class="copy">Copy</button></pre>
-            <p class="muted">Before running Doctor, edit <code>.claude-plugin/plugin.json</code> and <code>.claude-plugin/marketplace.json</code> so the owner and repository point to your new copy.</p>
-            <div class="callout note">On Windows PowerShell, clone to <code>"$HOME\skillport"</code>, then run <code>&amp; "$HOME\skillport\bin\skills.ps1" link</code> (and the same pattern for every command below) instead of the <code>bin/skills</code> form.</div>
-            <label class="check"><input type="checkbox" data-check="setup-clone"> The repository is on this computer and its metadata is mine</label>
+            <p class="muted">The install step below fills in <code>.claude-plugin/plugin.json</code> and <code>marketplace.json</code> so the owner and repository point to your new copy.</p>
+            <div class="callout note">On Windows PowerShell, clone to <code>"$HOME\skillport"</code> and use the <code>&amp; "$HOME\skillport\bin\skills.ps1" ...</code> form for the commands below. <strong>On a work laptop</strong>, use a <em>private</em> repository and read <a href="https://github.com/eriic-builds/skillport/blob/main/INSTALL.md#windows-and-work-laptops">Windows and work laptops</a> first.</div>
+            <label class="check"><input type="checkbox" data-check="setup-clone"> The repository is on this computer and it is mine</label>
           </article>
           <article class="step">
             <div class="step-number">3</div>
-            <h3>Connect all local AI tools</h3>
-            <pre class="command"><code>~/skillport/bin/skills link</code><button class="copy">Copy</button></pre>
-            <p class="muted">This creates safe links. It does not duplicate your skills.</p>
-            <label class="check"><input type="checkbox" data-check="setup-link"> The link command finished</label>
+            <h3>Install: connect every AI tool and add the <code>skills</code> command</h3>
+            <pre class="command"><code>~/skillport/bin/skills install --dry-run
+~/skillport/bin/skills install --yes</code><button class="copy">Copy</button></pre>
+            <p class="muted">The first command only previews. The second creates safe links for each client it finds, adds the <code>skills</code> command to your shell profile, and runs the <a href="#" class="jump" data-go="add">security check</a> on the skills already in the library. It refuses to connect a skill that fails it. Nothing is duplicated.</p>
+            <div class="callout note"><strong>Windows PowerShell:</strong> <code>&amp; "$HOME\skillport\bin\skills.ps1" install --yes</code>. If your company blocks scripts, use <code>.\bin\skills.cmd install --profile $PROFILE --yes</code> instead; it does not depend on PowerShell's execution policy.</div>
+            <label class="check"><input type="checkbox" data-check="setup-link"> The install command finished</label>
           </article>
           <article class="step">
             <div class="step-number">4</div>
-            <h3>Make the <code>skills</code> command easy to type</h3>
-            <p>The rest of this guide, and <code>GUIDE.md</code>, use the short form <code>skills ...</code>. Add an alias so that works:</p>
-            <pre class="command"><code>echo "alias skills='~/skillport/bin/skills'" >> ~/.zshrc && source ~/.zshrc</code><button class="copy">Copy</button></pre>
-            <p class="muted">Using bash instead of zsh? Append to <code>~/.bash_profile</code> on macOS (login shells read that file, not <code>~/.bashrc</code>), or to <code>~/.bashrc</code> on Linux. On Windows PowerShell, add <code>function skills { & "$HOME\skillport\bin\skills.ps1" @args }</code> to your PowerShell profile.</p>
-            <p class="muted">Prefer not to? You can always type <code>~/skillport/bin/skills</code> in full instead of the short form used below.</p>
+            <h3>Open a new terminal</h3>
+            <p>The rest of this guide, and <code>GUIDE.md</code>, use the short form <code>skills ...</code>. Install added it to your shell profile, so open a new terminal window and try it:</p>
+            <pre class="command"><code>skills list</code><button class="copy">Copy</button></pre>
+            <p class="muted">Prefer not to use the short form? Type <code>~/skillport/bin/skills</code> in full instead. If you skipped the profile with <code>--no-shell</code>, run <code>skills shell-setup</code> later.</p>
             <label class="check"><input type="checkbox" data-check="setup-alias"> I can run "skills" from any directory</label>
           </article>
           <article class="step">
             <div class="step-number">5</div>
             <h3>Check the setup</h3>
-            <pre class="command"><code>skills doctor</code><button class="copy">Copy</button></pre>
-            <div class="callout note">If Doctor only says Codex is not installed and you do not use Codex, your other clients can still work.</div>
+            <pre class="command"><code>skills doctor
+skills scan</code><button class="copy">Copy</button></pre>
+            <div class="callout note">Doctor checks wiring, links and Git, and includes the security check. If it only says Codex is not installed and you do not use Codex, your other clients can still work.</div>
             <label class="check"><input type="checkbox" data-check="setup-doctor"> I reviewed Doctor's result</label>
           </article>
         </div>
@@ -623,7 +625,7 @@ skills use commit-message</code><button class="copy">Copy</button></pre>
           <span class="tag">Grow the library</span>
           <h2>Add a skill</h2>
           <p class="muted">Choose either method below. Both end in the same canonical <code>skills/</code> folder.</p>
-          <div class="callout note">Requires <a href="#" class="jump" data-go="setup">Set up</a> step 3 (<code>skills link</code>) already done, so Claude Code writes into this repository instead of a plain <code>~/.claude/skills</code> folder. Step 4's alias is optional — it only shortens the commands below.</div>
+          <div class="callout note">Requires <a href="#" class="jump" data-go="setup">Set up</a> step 3 (<code>skills install</code>) already done, so Claude Code writes into this repository instead of a plain <code>~/.claude/skills</code> folder. Step 4's short <code>skills</code> command is optional — it only shortens the commands below.</div>
         </div>
 
         <div class="route-grid">
@@ -641,6 +643,7 @@ skills use commit-message</code><button class="copy">Copy</button></pre>
               <input id="skillUrl" value="https://github.com/your-name/your-skill-repo">
             </div>
             <pre class="command"><code id="importCommand">skills import https://github.com/your-name/your-skill-repo</code><button class="copy">Copy</button></pre>
+            <p class="muted">Import checks the skill before anything goes live and never runs its setup commands. If it finds something risky it stops and prints a review token.</p>
           </article>
         </div>
 
@@ -657,11 +660,20 @@ skills use commit-message</code><button class="copy">Copy</button></pre>
             <pre class="command"><code>skills doctor</code><button class="copy">Copy</button></pre>
             <label class="check"><input type="checkbox" data-check="add-valid"> Doctor accepts the new skill</label>
           </article>
-          <article class="step">
+          <article class="step" id="security-check">
             <div class="step-number">3</div>
+            <h3>Run the security check</h3>
+            <pre class="command"><code>skills scan my-skill</code><button class="copy">Copy</button></pre>
+            <p class="muted">A skill is instructions your AI will follow, so this matters most for a skill you did not write. <strong>Every way in is checked:</strong> <code>import</code> and <code>unshelve</code> check it themselves; a folder you drop in, a skill an AI client wrote, or one that arrived with <code>git pull</code> is caught here, by <code>skills doctor</code>, and by <code>skills link</code> and <code>skills sync</code>, which refuse to continue until you deal with it.</p>
+            <div class="callout warn"><strong>If it says BLOCKED:</strong> nothing has been deleted. Open the files it names and read them. If you trust them, accept them on this computer with <code>skills scan my-skill --reviewed TOKEN</code>. The acceptance covers those exact files; change one and it is checked again. If you do not trust them, delete the folder. A symbolic link cannot be accepted: remove it.</div>
+            <p class="muted">It reads every file (scripts too) for hidden characters, instructions that tell the AI to ignore its rules or hide things from you, download-and-run commands for macOS, Linux and Windows, passwords or keys being sent elsewhere, and compiled programs. Install commands are only noted. It is a safety net, not a guarantee.</p>
+            <label class="check"><input type="checkbox" data-check="add-scan"> The skill is clean, or I read it and accepted it</label>
+          </article>
+          <article class="step">
+            <div class="step-number">4</div>
             <h3>Save and publish it</h3>
             <pre class="command"><code>skills sync "add my new skill"</code><button class="copy">Copy</button></pre>
-            <p class="muted">This commits your changes, pulls safely, and pushes to your GitHub repository.</p>
+            <p class="muted">This lists every file it is about to publish and asks first. It stops if a skill fails the check, or if something private such as a <code>.env</code> file or a key is waiting to be committed. Then it commits, pulls safely, and pushes to your GitHub repository.</p>
             <label class="check"><input type="checkbox" data-check="add-sync"> The skill was synced</label>
           </article>
         </div>
@@ -671,7 +683,7 @@ skills use commit-message</code><button class="copy">Copy</button></pre>
         <div class="hero-card">
           <span class="tag">Every client, one setup</span>
           <h2>Connect every AI client</h2>
-          <p class="muted">Setup step 3 (<code>skills link</code>) already wired five clients at once, all from the same command. Only Claude's two non-Code surfaces need a separate manual step, because they can't read files on this computer.</p>
+          <p class="muted">Setup step 3 (<code>skills install</code>) already wired five clients at once, all from the same command. Only Claude's two non-Code surfaces need a separate manual step, because they can't read files on this computer.</p>
           <table class="surface-table">
             <thead><tr><th>Client</th><th>How it receives skills</th><th>Extra step</th></tr></thead>
             <tbody>
@@ -754,6 +766,14 @@ zip -r ~/Downloads/commit-message.zip commit-message/</code><button class="copy"
             <article class="route-card">
               <h3>A skill is missing</h3>
               <p>Run <code>skills link</code>, then <code>skills doctor</code>. Restart the AI client afterward.</p>
+            </article>
+            <article class="route-card">
+              <h3>A skill is BLOCKED</h3>
+              <p>The security check found something. Run <code>skills scan &lt;name&gt;</code>, read the files it names, then delete the skill or accept it with <code>--reviewed</code> and the token it printed. See <a href="#" class="jump" data-go="add">Add a skill</a>, step 3.</p>
+            </article>
+            <article class="route-card">
+              <h3>Sync stops before publishing</h3>
+              <p>Either a skill fails the security check, or a private-looking file (<code>.env</code>, a key, <code>.skillport/</code>) is waiting to be committed. Move it out of the library or add it to <code>.gitignore</code>. In a script, pass <code>--yes</code> after reading the list it prints.</p>
             </article>
             <article class="route-card">
               <h3>Cowork has an old version</h3>

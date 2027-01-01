@@ -3,4 +3,13 @@ Thumbs.db
 desktop.ini
 node_modules/
 .skillport/
+.skillport-import-*/
 dist-runtime/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
