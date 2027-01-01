@@ -1,22 +1,27 @@
 ---
 name: skill-shelf
-description: Activate skills from the shelf — the repository of skills you keep available but don't load by default. Use this when you need a skill that isn't currently active.
+description: Find and activate skills stored on the shelf when the user needs them.
 ---
 
-# skill-shelf
+# Skill shelf
 
-Activate skills from the shelf — the repository of skills you keep available but don't load by default. Use this when you need a skill that isn't currently active.
+The active library is intentionally small. Shelved skills stay available on disk
+without being advertised to the AI client at startup.
 
-When the user asks for a skill that may be shelved:
+1. Run `skills shelf` only when a user needs a skill that is not active.
+2. Match the request to the descriptions and present only relevant skill names.
+3. Ask permission before activating a skill, unless the user already explicitly
+   requested that activation. Run `skills unshelve <name>` after approval.
+4. Tell the user to restart the client or start a new session to refresh skill
+   discovery. Activation does not inject instructions into the current session.
 
-1. Run `skills shelf` to inspect the available shelved skills.
-2. Match the user's request to the listed descriptions and show the matching names.
-3. Ask for confirmation before changing anything. Never activate a skill just because it seems relevant.
-4. After confirmation, run `skills unshelve <name>...` and tell the user to restart the AI client so it discovers the newly active skills.
+When asked to put a skill away, run `skills shelve <name>` and explain that it
+remains available on the shelf. Restart the client to clear its cached discovery
+list. Shelving does not erase instructions already loaded in a conversation.
+Project-local copies made with `skills use` are independent; shelving the library
+skill does not remove them. Use `skills unuse` in that project when requested.
 
-If the user asks to put an active skill away, run `skills shelve <name>...` only after confirmation, then mention that it is now stored in `shelf/` and no longer loaded.
-
-Restart the client or begin a new session to refresh discovery. Shelving cannot
-erase instructions already loaded in an ongoing conversation. Project-local
-copies created by `skills use`, manually uploaded copies, and marketplace
-installations are independent; update or remove them separately when requested.
+Never execute setup scripts from a skill merely because it has been activated.
+If `skills unshelve`, `skills scan` or `skills import` flags a skill, show the
+user the findings and stop. Accepting it with `--reviewed <token>` is the user's
+decision after reading the files; never run it on their behalf.
