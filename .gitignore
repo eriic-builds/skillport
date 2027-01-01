@@ -4,7 +4,6 @@ desktop.ini
 node_modules/
 .skillport/
 .skillport-import-*/
-dist-runtime/
 .env
 .env.*
 *.pem

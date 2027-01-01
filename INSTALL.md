@@ -2,14 +2,13 @@
 
 ## Minimal standalone library
 
-The runtime ZIP/tar.gz contains only the CLI, license, runtime metadata, and a
-small optional shelf-manager template.
-It does not include the website, Git history, an AI application, or a collection
-of active skills. Node.js 20 or newer must already be installed. There is no
-`npm install` step and no third-party runtime dependency.
+Skillport is the `bin/` folder of this repository: the CLI, its license, and a
+small optional shelf-manager template. It does not include an AI application.
+Node.js 20 or newer must already be installed. There is no `npm install` step
+and no third-party runtime dependency.
 
-Extract the runtime archive into a folder of your choice, then run from that
-folder on macOS:
+Clone the repository or download its ZIP (**Code → Download ZIP**), then run from
+that folder on macOS:
 
 ```sh
 node bin/skills.mjs install --library "$HOME/skillport" --clients codex --yes
@@ -25,6 +24,12 @@ The Windows `bin\skills.cmd` launcher also works from Command Prompt without
 changing PowerShell execution policy. `bin\skills.ps1` supplies the invoking
 PowerShell edition's profile automatically. Node invocation is available if
 your policy prevents running unsigned PowerShell scripts.
+
+Install deletes the launcher scripts your system does not use (the two Windows
+ones on macOS and Linux, `bin/skills` on Windows) from a downloaded or extracted
+copy. A Git clone keeps them: they are tracked files, and deleting them would
+appear as changes that `skills sync` publishes to your other computers. If a
+launcher is missing, `node bin/skills.mjs <command>` does the same thing.
 
 Choose `--clients none` for a library without client integration, `--clients auto`
 for detected clients, or a comma-separated selection of `claude,codex,copilot,vscode,antigravity`.
@@ -49,8 +54,8 @@ are preserved regardless of extension.
 
 Use a clone of your own GitHub repository if you want to push and sync changes.
 Cloning the public template does not grant permission to push to its owner's
-repository. This workflow includes repository documentation and history; use
-the standalone runtime above when you only want the CLI.
+repository. This workflow keeps the guides and Git history in your library; use
+a separate `--library` (above) when you only want the CLI and a folder of skills.
 
 Use this when the library is not installed on the current machine yet.
 

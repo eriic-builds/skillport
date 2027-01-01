@@ -5,8 +5,7 @@
   "files": ["bin/", "LICENSE"],
   "type": "module",
   "scripts": {
-    "doctor": "node bin/skills.mjs doctor",
-    "test": "node scripts/test.mjs"
+    "doctor": "node bin/skills.mjs doctor"
   },
   "bin": {
     "skills": "./bin/skills.mjs"

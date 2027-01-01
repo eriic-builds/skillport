@@ -14,9 +14,9 @@ to selected AI clients.
   the whole collection at startup.
 - **One place to maintain skills.** Selected filesystem integrations point to the
   same active library, so you don’t maintain a separate copy for each tool.
-- **A small install.** The standalone runtime has zero third-party npm
-  dependencies. It excludes this website, Git history, tests, and example skill
-  collections. An empty library is the default; the shelf manager is opt-in.
+- **A small install.** Zero third-party npm dependencies and no build step: the
+  repository is the CLI, its guides, and two small starter skills. With
+  `--library`, a new library starts empty and the shelf manager is opt-in.
 - **Your choice of workflow.** Use local storage with Node alone, import from
   GitHub when needed, or sync a Git-backed library you own.
 
@@ -24,42 +24,26 @@ Skillport does not install AI applications or automatically install the
 dependencies an imported skill might need. Marketplace installations, manual
 uploads, and project-local copies remain separate from the shared library.
 
-[Website](https://eriic-builds.github.io/skillport/) ·
-[Installation details](INSTALL.md) · [Usage reference](GUIDE.md) ·
-[Changelog](CHANGELOG.md)
+[Installation details](INSTALL.md) · [Usage reference](GUIDE.md)
 
 ## Install on macOS or Windows
 
-### 1. Get the small runtime
+### 1. Get Skillport
 
 You need **Node.js 20 or newer** already installed. There is no `npm install`
 step. Git is needed only for importing from GitHub and Git-backed sync; GitHub
 CLI is optional.
 
-The current runtime downloads are **GitHub Actions artifacts**:
+Clone the repository, or use **Code → Download ZIP** on GitHub and extract it,
+then open a terminal in the folder that contains `bin/`:
 
-1. Open [Runtime tests](https://github.com/eriic-builds/skillport/actions/workflows/test.yml)
-   and select a successful run for `main`.
-2. Download its `runtime-preview` artifact.
-3. Unpack that artifact, then extract the inner `skillport-<version>.zip`
-   (Windows) or `skillport-<version>.tar.gz` (macOS).
-4. Open a terminal in the extracted `skillport` folder containing `bin/`.
+```sh
+git clone https://github.com/<you>/skillport skillport-src
+cd skillport-src
+```
 
-The artifact also contains `SHA256SUMS` and `manifest.json` with checksums, file
-lists, and exact sizes. CI checks both archive formats and enforces a 250 KB
-compressed ceiling per archive.
-
-The existing **v0.3.0 release predates the minimal-runtime improvements and has
-no runtime assets attached**. Its GitHub “Source code” downloads are full source
-archives, not the small runtime. The
-[Minimal runtime artifacts workflow](https://github.com/eriic-builds/skillport/actions/workflows/release.yml)
-also produces a `skillport-runtime` Actions artifact on tags or manual runs;
-it does not automatically attach files to a GitHub release or publish to npm.
-
-**No GitHub Actions access, or a locked-down laptop?** Use the full repository
-instead: `git clone`, or **Code → Download ZIP** on GitHub and extract it. It
-contains the same `bin/` folder, so the install commands below work unchanged
-when run from it. See [Windows and work laptops](INSTALL.md#windows-and-work-laptops).
+On a locked-down laptop, see
+[Windows and work laptops](INSTALL.md#windows-and-work-laptops).
 
 ### 2. Choose your library and clients
 
@@ -79,17 +63,25 @@ Windows PowerShell:
 node .\bin\skills.mjs install --library "$HOME\skillport" --clients codex --starter shelf --profile $PROFILE --yes
 ```
 
-Keep the runtime folder separate from your writable library. A runtime upgrade
-can then replace the program without replacing your skills.
+Keep the Skillport folder separate from your writable library. An upgrade can
+then replace the program without replacing your skills.
 
 Installation sets up a `skills` shell function. Open a new terminal, or run the
 profile-loading command printed by the installer. Restart the selected AI client
 to refresh skill discovery.
 
-If you skip shell setup, keep invoking `node /path/to/runtime/bin/skills.mjs`
-directly. On Windows, `bin\skills.cmd` is also available; `bin\skills.ps1`
-passes the invoking PowerShell edition’s profile automatically. Skillport does
-not change PowerShell execution policy or request administrator elevation.
+If you skip shell setup, keep invoking `node /path/to/skillport/bin/skills.mjs`
+directly; that works on every system. `bin/skills` (macOS and Linux) and, on
+Windows, `bin\skills.cmd` and `bin\skills.ps1` are optional shortcuts;
+`bin\skills.ps1` passes the invoking PowerShell edition’s profile automatically.
+Skillport does not change PowerShell execution policy or request administrator
+elevation.
+
+Install also deletes the launcher scripts your system does not use (the Windows
+ones on macOS and Linux, `bin/skills` on Windows) from a downloaded or extracted
+copy. In a Git clone it leaves them alone: they are tracked files, and deleting
+them would show up as changes that `skills sync` publishes to your other
+computers.
 
 Useful install options:
 
@@ -247,9 +239,9 @@ wired by `skills link`.
 
 ## Optional: sync your own Git-backed library
 
-Use a clone of a repository **you own or can push to**. A full clone includes its
-source, documentation, history and bundled examples; it is not the minimal
-runtime download.
+Use a clone of a repository **you own or can push to**. A clone includes the
+documentation, Git history and the two starter skills; a separate `--library`
+holds only your own skills.
 
 Replace `OWNER/YOUR-LIBRARY` before running:
 
@@ -259,13 +251,12 @@ cd skillport-library
 node bin/skills.mjs install --clients codex --yes
 ```
 
-That example assumes a full Skillport-based repository with `bin/`. On
-PowerShell, add `--profile $PROFILE`. Alternatively, use a separate extracted
-runtime with `--library <path-to-your-clone>`.
+That example assumes a Skillport-based repository with `bin/`. On PowerShell,
+add `--profile $PROFILE`. Alternatively, run a separate copy of Skillport with
+`--library <path-to-your-clone>`.
 
-The full template currently includes `commit-message`, `skill-shelf`, and
-`universal-skill-probe` in its active store. Shelve examples you don’t need.
-This differs from the standalone runtime’s empty default.
+The repository includes `commit-message` and `skill-shelf` in its active store.
+Shelve the example you don’t need. A new `--library` starts empty.
 
 ```sh
 skills sync "Update my skills"
@@ -299,26 +290,3 @@ setup, then restart clients.
 For multiple libraries, use direct Node invocation with `--library` to make
 the target explicit. A generated shell function is bound to the library used
 during setup.
-
-## Development and verification
-
-```sh
-npm test
-```
-
-Tests use Node’s built-in test runner and isolated temporary homes. CI covers
-macOS and Windows with Node 20 and 24, including PowerShell 5.1/7 launchers,
-cross-volume imports, failed-operation recovery, and shelf reconciliation.
-Client commands are tested with fixtures; a passing test is not proof that a
-running third-party client has refreshed its inventory.
-
-On a Linux build host with tar and zip available:
-
-```sh
-node scripts/package-runtime.mjs
-node scripts/verify-runtime.mjs
-```
-
-Verification also needs unzip and npm. These are build-time tools, not end-user
-runtime dependencies. The checks extract and install both archive formats,
-validate checksums and file lists, and inspect `npm pack --dry-run`.

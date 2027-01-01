@@ -400,9 +400,8 @@ nested one folder deeper is invisible. Grouping related skills into a parent
 folder would silently switch them all off.
 
 Keep them organised by name instead. Related skills sort together when they
-share a prefix, which is why the project set reads `universal-skill-probe`,
-`commit-message`, `universal-skill-probe`, and so on. `skills list` shows the
-whole inventory alphabetically, so a shared prefix is the grouping.
+share a prefix, such as `commit-message` and `commit-review`. `skills list`
+shows the whole inventory alphabetically, so a shared prefix is the grouping.
 
 `skills use` is the one exception. It makes **real copies** inside a project,
 because Copilot resolves a symlink to its real path and then refuses to read it

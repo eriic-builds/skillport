@@ -821,6 +821,42 @@ function adoptIdentity(options = {}) {
   return { changed: true, identity };
 }
 
+function insideGitWorkTree(start) {
+  for (let directory = resolve(start); ; directory = dirname(directory)) {
+    if (existsSync(join(directory, ".git"))) return true;
+    if (dirname(directory) === directory) return false;
+  }
+}
+
+// Each launcher script serves one system, and `node bin/skills.mjs` works on all of them.
+// Inside a Git work tree the files are tracked, so deleting them would appear as a change
+// that `skills sync` publishes to your other computers. They stay there.
+function trimUnusedLaunchers({ dryRun = false } = {}) {
+  const unused = (isWindows ? ["skills"] : ["skills.cmd", "skills.ps1"]).filter((name) =>
+    pathState(join(scriptDir, name))?.isFile(),
+  );
+  if (!unused.length) return;
+  const shown = unused.map((name) => `bin/${name}`).join(", ");
+  if (insideGitWorkTree(scriptDir)) {
+    console.log(`Kept ${shown}: this folder is in a Git work tree, where deleting tracked files would show up as changes.`);
+    return;
+  }
+  if (dryRun) {
+    console.log(`Would remove launcher scripts this system does not use: ${shown}`);
+    return;
+  }
+  const removed = [];
+  for (const name of unused) {
+    try {
+      rmSync(join(scriptDir, name));
+      removed.push(`bin/${name}`);
+    } catch (error) {
+      console.log(`Could not remove bin/${name}: ${error.message}. It is harmless; leave it.`);
+    }
+  }
+  if (removed.length) console.log(`Removed launcher scripts this system does not use: ${removed.join(", ")}`);
+}
+
 function ensureShellSetup(options = {}) {
   const index = process.argv.indexOf('--profile');
   if (index >= 0 && (!process.argv[index + 1] || process.argv[index + 1].startsWith('--'))) throw new Error('--profile requires a path');
@@ -2114,6 +2150,7 @@ async function main() {
           if (addStarter) console.log('Would add only the skill-shelf starter.');
           linkAll({ dryRun: true });
           if (!noShell) ensureShellSetup({ dryRun: true });
+          trimUnusedLaunchers({ dryRun: true });
           console.log("Install dry run: no filesystem changes were written.");
           break;
         }
@@ -2149,6 +2186,7 @@ async function main() {
         }
         mkdirSync(dirname(settings.config), {recursive:true});
         writeJson(settings.config, {library:repoRoot});
+        trimUnusedLaunchers();
         break;
       }
       case "doctor":

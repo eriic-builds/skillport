@@ -21,7 +21,8 @@ directories under `skills/`, because clients scan only the immediate children.
 behavior; it is split across small modules in `bin/` (`security.mjs` for the
 skill security check and review records, `clients.mjs`, `managed-links.mjs`,
 `transaction.mjs`, `command.mjs`, `profile.mjs`, `library.mjs`). `bin/skills`,
-`bin/skills.cmd` and `bin/skills.ps1` are thin launchers. The CLI:
+`bin/skills.cmd` and `bin/skills.ps1` are thin launchers; `install` deletes the
+ones for the other system unless Git tracks them. The CLI:
 
 - validates skill frontmatter, references, use-case pages, links, client
   integration, the security check, and Git state (`doctor`);
@@ -44,17 +45,10 @@ or CLI behavior changes.
 
 ## Commands and validation
 
-Node.js 20 or newer is required. There are no dependencies and no build step.
-Tests use the Node built-in runner in isolated temporary homes, and CI runs them
-on macOS and Windows with Node 20 and 24.
+Node.js 20 or newer is required. There are no dependencies and no build step,
+and this copy has no automated test suite.
 
 ```sh
-# Full test suite
-npm test
-
-# One test file
-node --test test/scan.test.mjs
-
 # Integration validation: skills, links, security checks, and Git state
 npm run doctor
 
@@ -62,15 +56,15 @@ npm run doctor
 node --check bin/skills.mjs
 
 # Read-only CLI smoke checks
-./bin/skills --help
-./bin/skills list
-./bin/skills scan
+node bin/skills.mjs --help
+node bin/skills.mjs list
+node bin/skills.mjs scan
 ```
 
-Do not use `link`, `use`, `unuse`, `import`, or `sync` as validation against the
-real library: they modify client configuration, another project, the working
-tree, or remote Git. Exercise them only through the test helpers, which set
-`HOME`, `USERPROFILE` and a temporary library.
+Do not use `link`, `use`, `unuse`, `import`, `install`, or `sync` as validation
+against the real library: they modify client configuration, another project, the
+working tree, or remote Git. Exercise them only with `HOME`, `USERPROFILE` and
+`--library` pointing at a temporary directory.
 
 ## Skill conventions
 
