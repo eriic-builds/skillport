@@ -5,7 +5,6 @@ import {
   auditSkillForSecurity,
   buildReviewToken,
   recordReview,
-  sanitizeDisplay,
   securityRulesetVersion,
   skillContentHash,
   skillVerdict,
@@ -25,7 +24,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -253,8 +252,8 @@ function renderUseCases(name, description, isMultiFile) {
       <span class="tag warn">Read this first</span>
       <h2>Copilot needs permission for this one</h2>
       <p>This skill keeps supporting files next to <code>SKILL.md</code>, and Copilot CLI
-        only reads files below the folder you started it in. Either add the wrapper from
-        <code>README.md</code> to your shell profile, or run
+        only reads files below the folder you started it in. Either run
+        <code>skills shell-setup</code> to add the wrapper to your shell profile, or run
         <code>skills use ${escapeHtml(name)}</code> inside the project that needs it.</p>
     </section>
 `
@@ -513,34 +512,6 @@ function copilotWrapperInstruction() {
     : `alias copilot='copilot --add-dir ${repoRoot}'`;
 }
 
-function antigravityInstalled() {
-  const candidates = [
-    join(home, ".gemini", "antigravity"),
-    join(home, ".local", "bin", "agy"),
-    join(home, ".local", "bin", "antigravity"),
-    join(home, ".local", "bin", "antigravity-ide"),
-    join(home, "Applications", "Antigravity IDE"),
-    "/usr/bin/antigravity",
-    "/usr/local/bin/antigravity",
-    "/opt/Antigravity/antigravity",
-  ];
-  if (process.platform === "darwin") {
-    candidates.push("/Applications/Antigravity.app");
-  }
-  if (isWindows && process.env.LOCALAPPDATA) {
-    candidates.push(
-      join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe"),
-      join(
-        process.env.LOCALAPPDATA,
-        "Programs",
-        "Antigravity IDE",
-        "Antigravity IDE.exe",
-      ),
-    );
-  }
-  return candidates.some((candidate) => existsSync(candidate));
-}
-
 function validateSkill(skill, options = {}) {
   const { errors, metadata } = parseFrontmatter(skill.skillFile);
   if (metadata.name && metadata.name !== skill.folder) {
@@ -571,24 +542,6 @@ function validateSkill(skill, options = {}) {
     }
   }
   return { errors, metadata };
-}
-
-function scaffoldMissingUseCases(skills) {
-  const multi = new Set(multiFileSkills(skills).map((skill) => skill.folder));
-  const created = [];
-  for (const skill of skills) {
-    if (useCaseState(skill) !== "missing") continue;
-    try {
-      writeUseCases(skill, multi.has(skill.folder));
-      created.push(skill.folder);
-      console.log(`Created skills/${skill.folder}/${useCaseFile}`);
-    } catch (error) {
-      console.warn(
-        `WARN: could not write skills/${skill.folder}/${useCaseFile}: ${error.message}`,
-      );
-    }
-  }
-  return created;
 }
 
 function removeLinks(skillName) {
@@ -669,21 +622,6 @@ function checkLink(label, linkPath, targetPath, errors) {
     return;
   }
   console.log(`PASS: ${label}`);
-}
-
-function pointsIntoLibrary(root, linkText) {
-  const resolved = isAbsolute(linkText) ? linkText : resolve(root, linkText);
-  const roots = new Set([skillsDir]);
-  try {
-    roots.add(realpathSync(skillsDir));
-  } catch {
-    // The library path is checked elsewhere; fall back to the lexical path.
-  }
-  for (const base of roots) {
-    const rel = relative(base, resolved);
-    if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return true;
-  }
-  return false;
 }
 
 function checkOrphanLinks(label, root, skillFolders, errors) {
@@ -936,15 +874,6 @@ function pluginMetadataState(errors) {
   console.log("PASS: plugin metadata matches Git origin");
 }
 
-function commandSucceeded(command, args) {
-  const result = execute(command, args, {
-    cwd: repoRoot,
-    encoding: "utf8",
-    stdio: "pipe",
-  });
-  return !result.error && result.status === 0;
-}
-
 function probeClient(command, args) {
   const result = execute(command, args, {
     encoding: "utf8",
@@ -1141,7 +1070,7 @@ function newSkill(name, {useCases=false} = {}) {
   if (useCases) writeFileSync(join(directory, useCaseFile), renderUseCases(name, description, false));
   console.log(`Created ${name}/SKILL.md${useCases ? ` and ${name}/${useCaseFile}` : ''}.`);
   console.log(
-    `Edit the description and instructions, then run "skills doctor". Generate optional documentation with "skills usecases ${name}".`,
+    `Edit the description and instructions, then run "skills link" to connect it to your AI tools and "skills doctor" to check it. Generate optional documentation with "skills usecases ${name}".`,
   );
 }
 
@@ -2125,10 +2054,11 @@ async function main() {
           throw new Error('Use --starter shelf exactly once to install the optional shelf manager.');
         }
         const starter = starterIndices.length > 0;
-        const starterSource = join(scriptDir,'templates','skill-shelf');
+        const starterSource = join(scriptDir,'..','skills','skill-shelf');
         const starterTarget = join(skillsDir,'skill-shelf');
         let addStarter = starter;
         if (starter) {
+          if (!existsSync(join(starterSource,'SKILL.md'))) throw new Error(`The shelf manager is missing from this Skillport folder (${starterSource}). Restore it or omit --starter.`);
           if (pathState(join(shelfDir,'skill-shelf'))) throw new Error('skill-shelf already exists on the shelf; activate it explicitly instead.');
           if (pathState(starterTarget)) {
             if (lstatSync(starterTarget).isSymbolicLink() || !existsSync(join(starterTarget,'SKILL.md')) ||

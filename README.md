@@ -1,292 +1,231 @@
-# Skillport
+<h1 align="center">Skillport</h1>
 
-One skill library. Only the skills you need, in the tools you choose.
+<p align="center">
+  <strong>One skill library. Every AI tool.</strong><br>
+  Keep your Agent Skills in one folder, link them into Claude Code, Codex, Copilot and more, and shelve the ones you rarely use.
+</p>
 
-Skillport is a lightweight CLI for managing Agent Skills: folders containing a
-`SKILL.md` instruction file and any supporting resources. Keep frequently used
-skills active, store occasional ones on a shelf, and connect the active library
-to selected AI clients.
+<p align="center">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="Node 20 or newer" src="https://img.shields.io/badge/node-%E2%89%A520-339933">
+  <img alt="macOS and Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey">
+  <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-brightgreen">
+</p>
 
-## What’s in it for me?
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#everyday-commands">Commands</a> ·
+  <a href="#security">Security</a> ·
+  <a href="GUIDE.md">Guide</a> ·
+  <a href="HOW_TO_USE.html">Illustrated how-to</a>
+</p>
 
-- **Less clutter for your AI.** Shelved skills stay on disk outside the active
-  discovery folders. Find and activate them when needed instead of advertising
-  the whole collection at startup.
-- **One place to maintain skills.** Selected filesystem integrations point to the
-  same active library, so you don’t maintain a separate copy for each tool.
-- **A small install.** Zero third-party npm dependencies and no build step: the
-  repository is the CLI, its guides, and two small starter skills. With
-  `--library`, a new library starts empty and the shelf manager is opt-in.
-- **Your choice of workflow.** Use local storage with Node alone, import from
-  GitHub when needed, or sync a Git-backed library you own.
+## Why Skillport
 
-Skillport does not install AI applications or automatically install the
-dependencies an imported skill might need. Marketplace installations, manual
-uploads, and project-local copies remain separate from the shared library.
+- **One copy, every tool.** Claude Code, Codex, Copilot CLI, VS Code and
+  Antigravity read the same folder through links. Edit a skill once and every
+  tool sees it.
+- **A shelf for the rest.** AI clients advertise every installed skill at
+  startup. Shelved skills stay on disk but out of view until you ask for one, so
+  your AI's context stays small.
+- **Checked on the way in.** Every route a skill takes into your library is
+  scanned for hidden text, download-and-run commands and leaked credentials
+  before it goes live.
+- **Tiny and portable.** The only requirement is Node.js 20 or newer: no
+  `npm install`, no dependencies, no admin rights. The same commands run on
+  macOS and Windows.
+- **Sync if you want it.** Keep the library in your own private Git repository
+  and pull it onto your other computers.
 
-[Installation details](INSTALL.md) · [Usage reference](GUIDE.md)
+## Quick start
 
-## Install on macOS or Windows
+You need [Node.js 20 or newer](https://nodejs.org) (`node --version`). Git is
+only needed later, to import skills and to sync.
 
-### 1. Get Skillport
-
-You need **Node.js 20 or newer** already installed. There is no `npm install`
-step. Git is needed only for importing from GitHub and Git-backed sync; GitHub
-CLI is optional.
-
-Clone the repository, or use **Code → Download ZIP** on GitHub and extract it,
-then open a terminal in the folder that contains `bin/`:
+**macOS**
 
 ```sh
-git clone https://github.com/<you>/skillport skillport-src
+git clone https://github.com/eriic-builds/skillport skillport-src
 cd skillport-src
+node bin/skills.mjs install --library "$HOME/skillport" --clients auto --starter shelf --yes
 ```
 
-On a locked-down laptop, see
-[Windows and work laptops](INSTALL.md#windows-and-work-laptops).
-
-### 2. Choose your library and clients
-
-These examples configure **Codex only** and explicitly add the small shelf
-manager. Replace `codex` with the clients you use. Omit `--starter shelf` to
-start with zero active skills.
-
-macOS:
-
-```sh
-node bin/skills.mjs install --library "$HOME/skillport" --clients codex --starter shelf --yes
-```
-
-Windows PowerShell:
+**Windows (PowerShell)**
 
 ```powershell
-node .\bin\skills.mjs install --library "$HOME\skillport" --clients codex --starter shelf --profile $PROFILE --yes
+git clone https://github.com/eriic-builds/skillport "$HOME\skillport-src"
+cd "$HOME\skillport-src"
+node .\bin\skills.mjs install --library "$HOME\skillport" --clients auto --starter shelf --profile $PROFILE --yes
 ```
 
-Keep the Skillport folder separate from your writable library. An upgrade can
-then replace the program without replacing your skills.
+No Git? Use **Code → Download ZIP** on GitHub, extract it, and run the `node`
+line from that folder. Replace `--yes` with `--dry-run` to preview everything
+first. On a managed work laptop, read
+[Windows and work laptops](GUIDE.md#windows-and-work-laptops).
 
-Installation sets up a `skills` shell function. Open a new terminal, or run the
-profile-loading command printed by the installer. Restart the selected AI client
-to refresh skill discovery.
+Then open a new terminal (so the `skills` command exists), restart your AI
+client, and try it:
 
-If you skip shell setup, keep invoking `node /path/to/skillport/bin/skills.mjs`
-directly; that works on every system. `bin/skills` (macOS and Linux) and, on
-Windows, `bin\skills.cmd` and `bin\skills.ps1` are optional shortcuts;
-`bin\skills.ps1` passes the invoking PowerShell edition’s profile automatically.
-Skillport does not change PowerShell execution policy or request administrator
-elevation.
+```sh
+skills list                        # what your AI tools can see
+skills new my-skill                # scaffold skills/my-skill/SKILL.md, then edit it
+skills link                        # connect new skills to your AI tools
+skills doctor                      # confirm everything is wired
+```
 
-Install also deletes the launcher scripts your system does not use (the Windows
-ones on macOS and Linux, `bin/skills` on Windows) from a downloaded or extracted
-copy. In a Git clone it leaves them alone: they are tracked files, and deleting
-them would show up as changes that `skills sync` publishes to your other
-computers.
+To add someone else's skill instead of writing one, use
+`skills import https://github.com/OWNER/REPO my-skill`. Import scans the skill
+and links it for you.
 
-Useful install options:
+`--clients auto` links the AI tools it finds on your machine. Name them instead
+with `--clients claude,codex,copilot,vscode,antigravity`, or use `none` to set up
+storage only. `--starter shelf` adds the small skill that lets your AI find and
+activate shelved skills; leave it out to start with none.
 
-| Option | What it does |
-| --- | --- |
-| `--clients codex,claude` | Configure just those integrations. |
-| `--clients auto` | Detect clients from known folders or executable probes; used when no selection is saved or supplied. |
-| `--clients none` | Set up storage without configuring client integrations. |
-| `--starter shelf` | Add only the shelf-manager skill; never overwrite a custom manager. |
-| `--dry-run` | Preview installation without writing files or registering clients. Use instead of `--yes`. |
-| `--no-shell` | Skip profile changes. |
-| `--profile <path>` | Use an explicit shell profile; on PowerShell, pass `$PROFILE`. |
-| `--library <path>` | Use a separate writable library. |
+## How it works
 
-## Use the shelf
-
-Your library has two skill stores:
+Your library is a plain folder. Skillport links it into your AI tools and keeps
+the skills you rarely use out of their startup listing.
 
 ```text
-your-library/
-├── skills/       Active skills exposed through selected integrations
-├── shelf/        Stored skills, not linked into active discovery
-└── .skillport/   Local client selection and shell-profile settings
+~/skillport/
+├── skills/       active skills: one real copy of each, linked into your AI tools
+├── shelf/        stored skills: on disk, but not shown to your AI
+└── .skillport/   this machine's client choices (never synced)
 ```
 
-```sh
-skills list                    # List active skills
-skills shelf                   # Browse stored skills and descriptions
-skills unshelve my-skill        # Activate a shelved skill
-skills shelve my-skill          # Put an active skill away
-skills doctor                  # Check skills and selected integrations
-skills scan                    # Security-check every active and shelved skill
-```
+1. **Add** a skill with `skills new`, `skills import`, or by dropping a folder
+   into `skills/`.
+2. **Check** it. Every route is security-scanned, and a flagged skill waits until
+   you have read it.
+3. **Link** it. `install` and `skills link` wire the active skills into the tools
+   you chose.
+4. **Use** it. Restart the client, then describe the task or name the skill.
+5. **Shelve** what you rarely need, and `unshelve` it (or ask the shelf manager)
+   when you do.
+6. **Sync** it, optionally, to your own repository and onto other computers.
 
-With the optional shelf manager active, ask for a skill you need; it can search
-the shelf and request approval to activate a match. It lists the shelf on demand,
-rather than exposing all stored skill descriptions at startup.
+A client loads only each skill's name and description at startup, roughly 50 to
+100 tokens each, and reads the full `SKILL.md` when the skill applies. The shelf
+keeps rarely used skills out of even that listing.
 
-Restart the client or start a new session after changing the active set.
-**Shelving does not erase instructions already loaded in an ongoing chat.**
-It also does not remove project copies, marketplace versions, or uploaded
-snapshots. The shelf manager itself cannot be shelved.
+### Supported tools
 
-## Add skills
-
-### Create your own
-
-```sh
-skills new my-skill
-# Edit skills/my-skill/SKILL.md in your library.
-skills scan my-skill
-skills link
-skills doctor
-```
-
-`new` creates only `SKILL.md` by default. You can also copy an existing skill
-folder into the library’s `skills/` directory, then run `skills scan` and
-`skills link`. `link` refuses to connect a skill that fails the security check.
-
-HTML usage guides are optional: use `skills usecases my-skill`, or add
-`--use-cases` to `new` or `import`. Imported supporting files, including HTML
-assets, are preserved; Skillport does not filter resources by extension to
-make the installation smaller.
-
-### Import from GitHub
-
-Replace the example repository and skill name with your source:
-
-```sh
-# Import one skill into the active library.
-skills import https://github.com/OWNER/REPO my-skill
-
-# Import a collection onto the shelf, without activating it.
-skills import https://github.com/OWNER/REPO --all
-```
-
-Import currently accepts HTTPS GitHub repository URLs. If a repository contains
-several skills, choose one by name, select interactively, or use `--all`.
-Duplicate names in a batch are rejected instead of silently choosing a copy.
-
-Each import records its source commit in `.source.json`. For a repeatable
-revision, pass `--commit <full-40-character-SHA>`. Without that option, the
-current remote HEAD is used.
-
-Import scans for suspicious patterns and never runs the imported skill’s setup
-commands. If blocked, inspect the reported content before retrying with the
-printed `--reviewed <token>`. Use the same commit and options on the retry.
-Review approval is bound to the imported content and rule version; editing a
-reviewed skill invalidates it. Pattern checks are not a security guarantee.
-
-### Every skill is checked on the way in
-
-The same security check guards every way a skill can arrive, not just `import`:
-
-| How a skill arrives | When it is checked | If it is flagged |
-| --- | --- | --- |
-| `skills import` | Before anything goes live | Import stops and prints a review token |
-| `skills unshelve` | Before the skill moves out of `shelf/` | Unshelve stops |
-| Dropped into `skills/` or written by an AI client | `skills doctor`, `link`, `install`, `sync`, `unshelve`, `use` | Doctor reports an error; the others refuse to continue |
-| Pulled by `skills sync` | Right after the pull | The skill moves to `shelf/` and nothing is pushed |
-
-Run `skills scan` to check everything now, or `skills scan <name>` for one skill.
-A flagged skill is not deleted. Read it, then either remove it or accept it on
-this machine with `skills scan <name> --reviewed <token>`. The acceptance covers
-those exact files and is stored in `~/.skillport/reviews.json`, outside the
-library, so it never travels with a skill. Change a file and the skill needs
-review again.
-
-The check runs when you use a `skills` command. After a plain `git pull` or a
-manual copy, some clients can see the files at once, so run `skills doctor`.
-
-The check looks at every file in a skill, not just Markdown: hidden Unicode,
-instructions that override the agent or hide actions from you, download-and-run
-commands for macOS, Linux and Windows PowerShell, credentials sent elsewhere,
-compiled files, bundled `node_modules` folders, and symbolic links. Install
-commands and startup entries are reported as notes without blocking. It is a
-safety net, not a guarantee: read any skill you did not write.
-
-Standalone imports save files locally without creating a Git repository.
-Git-backed imports commit the additions; unrelated staged changes block the
-import. A later client-registration failure retains saved files and reports how
-to repair the integration.
-
-## Choose integrations
-
-Run `skills link --clients codex,claude` to save a different selection. Selection
-is local to each library on each machine and is reused by linking, activation,
-and health checks. Changing the selection does **not** uninstall old integrations
-or remove previously created links; shared and personal paths are preserved.
-
-These are the paths and operations Skillport currently configures:
-
-| Selection | Integration |
+| Tool | How it reaches your skills |
 | --- | --- |
-| `claude` | Whole-library link at `~/.claude/skills`. |
-| `codex` | Per-skill links in `~/.agents/skills` and `~/.codex/skills`; preserves client-owned `.system/`. |
-| `copilot` | Registers the active directory with `copilot skill add`. |
-| `vscode` | Uses the shared `~/.claude/skills` link. |
-| `antigravity` | Whole-library link at `~/.gemini/config/skills`. |
+| Claude Code | `~/.claude/skills` links to your `skills/` folder |
+| VS Code (Copilot) | The same `~/.claude/skills` link |
+| Codex | One link per skill in `~/.agents/skills` and `~/.codex/skills`; Codex's own `.system/` is left alone |
+| Copilot CLI | The library is registered with `copilot skill add` |
+| Antigravity | `~/.gemini/config/skills` links to your `skills/` folder |
+| Claude Desktop (Cowork) | Manual: add your repository as a plugin marketplace after `skills sync` |
+| Claude Desktop Chat and claude.ai | Manual: upload a ZIP of one skill |
 
-Here `~` means your home directory. On Windows, directory links use junctions.
-Existing real directories or foreign links cause a conflict rather than being
-overwritten. Resolve conflicts deliberately; do not delete personal skills just
-to make installation succeed.
+On Windows, folder links are junctions, which a normal account can create. An
+existing real folder or foreign link is reported as a conflict and never
+overwritten.
 
-For selected Copilot CLI integrations with multi-file skills, `skills shell-setup`
-generates a wrapper with `--add-dir` for the library. Run it again after adding
-supporting files if `doctor` reports a missing allowance. On Windows, use
-`skills shell-setup --profile $PROFILE`.
+### What install changes
 
-Cowork marketplace installation is manual: refresh the marketplace and update
-the installed plugin after publishing changes. Claude Desktop Chat uploads are
-independent snapshots and need manual replacement. Neither is automatically
-wired by `skills link`.
+| Where | What |
+| --- | --- |
+| Your library folder | `skills/`, `shelf/` and `.skillport/local.json` (your client choices) |
+| `~/.skillport/` | `config.json` (which library to use) and, once you accept a flagged skill, `reviews.json` |
+| AI client folders | The links in the table above |
+| Shell profile | One `skills` function between `# >>> Skillport managed setup >>>` markers, after saving a `.skills-backup` copy. Skip it with `--no-shell` |
+| Copilot CLI settings | The library path, only if you select Copilot |
 
-## Optional: sync your own Git-backed library
+Skillport never changes PowerShell's execution policy, asks for administrator
+rights, or runs a skill's setup scripts. It makes no network calls of its own;
+only the `git` commands behind `import` and `sync` reach the network.
 
-Use a clone of a repository **you own or can push to**. A clone includes the
-documentation, Git history and the two starter skills; a separate `--library`
-holds only your own skills.
-
-Replace `OWNER/YOUR-LIBRARY` before running:
-
-```sh
-git clone https://github.com/OWNER/YOUR-LIBRARY.git skillport-library
-cd skillport-library
-node bin/skills.mjs install --clients codex --yes
-```
-
-That example assumes a Skillport-based repository with `bin/`. On PowerShell,
-add `--profile $PROFILE`. Alternatively, run a separate copy of Skillport with
-`--library <path-to-your-clone>`.
-
-The repository includes `commit-message` and `skill-shelf` in its active store.
-Shelve the example you don’t need. A new `--library` starts empty.
+## Everyday commands
 
 ```sh
-skills sync "Update my skills"
+skills list                  # skills your AI tools can see now
+skills new my-skill          # scaffold a skill
+skills import <GitHub URL> [name]   # import one skill, or --all, at a pinned commit
+skills scan [name]           # security-check active and shelved skills
+skills shelf                 # list stored skills
+skills unshelve <name>       # activate one   (skills shelve <name> puts it away)
+skills link                  # re-link after you add or change skills
+skills doctor                # check skills, links, security and Git state
+skills sync "message"        # commit, rebase-pull and push your library
+skills use <name>            # copy a skill into the current project
 ```
 
-`sync` shows the files it is about to publish, grouped by folder, and asks for
-confirmation (pass `--yes` in a script). It refuses to continue while a skill
-fails the security check, or while private-looking files such as `.env`, `*.pem`,
-`*.key` or `.skillport/` are waiting to be committed. It then stages **all
-repository changes**, commits them, pulls with rebase, reconciles active links,
-and pushes to the configured upstream. It does not initialize a repository,
-configure an upstream, or give you permission to push to this public template.
-Use a private repository if the library holds anything from work.
+If you skipped shell setup, run `node /path/to/skillport-src/bin/skills.mjs
+<command> --library ~/skillport` instead. The [Guide](GUIDE.md#command-reference)
+lists every command and option.
 
-Marketplace metadata is optional for filesystem-only Git libraries. When a
-plugin manifest exists, installation can adopt the GitHub origin identity, doctor
-checks it, and sync can bump its patch version for skill changes. Cowork still
-needs a separate marketplace refresh and plugin update.
+## Security
 
-## Project copies and troubleshooting
+A skill is text your AI will follow, so treat an unfamiliar one like a script you
+downloaded. Skillport scans every file in a skill, not just Markdown, on each
+route into the library: `import`, `unshelve`, `link`, `install`, `sync` and
+`doctor`. It flags:
 
-From a project directory, `skills use my-skill` copies an active skill into that
-project’s skill locations. These copies do not follow later library edits or
-shelf moves. Use `skills unuse my-skill` to remove Skillport-managed copies.
+- hidden or direction-changing Unicode;
+- instructions that tell the agent to ignore its rules or hide actions from you;
+- download-and-run commands for macOS, Linux and Windows PowerShell;
+- credentials sent somewhere else;
+- compiled files, oversized files and symbolic links.
 
-`skills doctor` and `skills doctor --json` run the same checks and return a
-nonzero exit code for failures. They report problems without repairing them.
-Use `skills link` for link reconciliation and `skills shell-setup` for profile
-setup, then restart clients.
+A flagged skill is never activated or published, and nothing is deleted. Read it,
+then accept it on this machine with `skills scan <name> --reviewed <token>`. The
+approval covers those exact files, lives in `~/.skillport/reviews.json` outside
+your library, and never travels with a skill. This is pattern matching, not a
+guarantee: read any skill you did not write. Details are in
+[the Guide](GUIDE.md#every-skill-is-checked-on-the-way-in).
 
-For multiple libraries, use direct Node invocation with `--library` to make
-the target explicit. A generated shell function is bound to the library used
-during setup.
+## Sync across computers
+
+Optional, and only for a repository you own. Use this repository as a GitHub
+template (**Use this template**, then choose private), clone your copy, and
+install from inside it:
+
+```sh
+git clone https://github.com/YOU/YOUR-LIBRARY skillport
+cd skillport
+node bin/skills.mjs install --clients auto --yes
+node bin/skills.mjs sync "add my first skill"
+```
+
+On PowerShell, add `--profile $PROFILE` to the `install` line. After `install`, a
+new terminal has the `skills` shortcut.
+
+`sync` lists what it is about to publish and asks first. It refuses to continue
+while a skill fails the security check or while `.env`, `*.pem`, `*.key` or
+`.skillport/` files are waiting to be committed. Then it commits, rebase-pulls
+and pushes. Use a private repository if the library holds anything from work.
+
+## FAQ
+
+**Does Skillport install Claude, Codex or Copilot?** No. It links your skills
+into tools you already have.
+
+**I shelved a skill but my open chat still uses it.** Shelving does not erase
+instructions a chat has already loaded. Restart the client. Project copies from
+`skills use`, marketplace installs and uploaded ZIPs are separate and need their
+own update.
+
+**How do I update Skillport?** Run `git pull` in the Skillport folder, or replace
+it with a fresh ZIP. Your skills live in the separate library, so they are not
+touched. If you moved the folder, run `install` again.
+
+**Is this safe on a work laptop?** It needs no admin rights and changes no
+policy, but check your employer's rules on personal AI tools first, and publish
+only to a private repository.
+
+## Documentation
+
+- [GUIDE.md](GUIDE.md): every workflow and command, including project copies,
+  client details, troubleshooting, and Windows and work laptops.
+- [HOW_TO_USE.html](HOW_TO_USE.html): an illustrated walkthrough. Open it in a
+  browser after you clone or download the repository.
+
+## Author and license
+
+Built by [Eric Lam](https://www.linkedin.com/in/ericxlam/). Released under the
+[MIT License](LICENSE).
