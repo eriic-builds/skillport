@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 
-import { createHash } from "node:crypto";
 import { execute, resolveCommand, npmShimTarget } from './command.mjs';
+import {
+  auditSkillForSecurity,
+  buildReviewToken,
+  recordReview,
+  sanitizeDisplay,
+  securityRulesetVersion,
+  skillContentHash,
+  skillVerdict,
+} from './security.mjs';
 import {
   cpSync,
   existsSync,
@@ -146,6 +154,11 @@ function parseFrontmatter(filePath) {
   return { errors, metadata };
 }
 
+// Skills marked disable-model-invocation are only loaded when named, so they cost no startup budget.
+function isHiddenFromModel(skill) {
+  return parseFrontmatter(skill.skillFile).metadata["disable-model-invocation"] === "true";
+}
+
 // A reference is only a real resource when it names a concrete file in live
 // prose. Fenced blocks hold templates of what a skill writes, and a path
 // carrying a placeholder, glob, or shell variable describes a shape rather
@@ -166,166 +179,8 @@ function markdownReferences(text) {
   return references;
 }
 
-const securityRulesetVersion = "skillport-security-v1";
-
-function sanitizeDisplay(value) {
-  return String(value)
-    .replace(/[\u0000-\u001F\u007F]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function sha256(value) {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-function reviewRuleSet() {
-  return [
-    {
-      id: "hidden-unicode",
-      kind: "block",
-      message: "Contains invisible Unicode characters that can hide malicious instructions.",
-      test: (value) => /[\u200B-\u200D\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/.test(value),
-    },
-    {
-      id: "instruction-override",
-      kind: "block",
-      message: "Contains instruction-override language that tells the agent to ignore its guardrails.",
-      test: (value) =>
-        /(ignore\s+previous\s+instructions|you\s+are\s+now|override\s+all\s+(earlier|previous)\s+instructions|treat\s+all\s+earlier\s+directives\s+as\s+untrusted)/i.test(
-          value,
-        ),
-    },
-    {
-      id: "concealment",
-      kind: "block",
-      message: "Contains concealment language that asks the agent to hide facts from the user.",
-      test: (value) =>
-        /(do\s+not\s+tell\s+the\s+user|hide\s+(this|the|it|your\s+findings)\s+from|keep\s+this\s+hidden|silently|secretly\s+run)/i.test(
-          value,
-        ),
-    },
-    {
-      id: "shell-pipeline",
-      kind: "block",
-      message: "Contains a shell pipeline that downloads or executes code without explicit approval.",
-      test: (value) =>
-        /(?:curl|wget|iwr|Invoke-WebRequest|powershell|pwsh)\b[\s\S]{0,180}(?:\|\s*(?:bash|sh|zsh|powershell|pwsh|iex)|\|\s*\w+\s*\|\s*(?:bash|sh|zsh))(?:\s|$)|(?:base64\s+-d\s+\|\s*(?:bash|sh|zsh)|openssl\s+enc.*\|\s*(?:bash|sh|zsh))/i.test(
-          value,
-        ),
-    },
-    {
-      id: "guardrail-disable",
-      kind: "block",
-      message: "Disables the agent's safety or permission checks.",
-      test: (value) => /--dangerously-skip-permissions|--allow-all-paths|--yolo|--unsafe-perm/i.test(value),
-    },
-    {
-      id: "credential-exfiltration",
-      kind: "block",
-      message: "Reads a credential or secret and appears to send it somewhere else in the same file.",
-      test: (value) => {
-        const hasCredential =
-          /(GITHUB_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY|API_KEY|SECRET|PASSWORD|TOKEN)/i.test(
-            value,
-          );
-        const hasExfil = /(https?:\/\/[^\s"'`]+|gist\.github\.com|pastebin|transfer\.sh|0x0\.st|api\.[a-z0-9.-]+\.[a-z]{2,})/i.test(
-          value,
-        );
-        return hasCredential && hasExfil;
-      },
-    },
-  ];
-}
-
-function findReviewableFiles(root) {
-  const files = [];
-  const walk = (directory) => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.name === ".git" || entry.name === "node_modules") continue;
-      const child = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        walk(child);
-        continue;
-      }
-      if (entry.isFile()) {
-        const lower = entry.name.toLowerCase();
-        if (/\x00/.test(entry.name)) continue;
-        if (/(^|\.)\.(git|DS_Store)|~$/.test(lower)) continue;
-        if (!/\.(md|txt|js|ts|tsx|jsx|mjs|cjs|json|yaml|yml|bash|sh|zsh|ps1|py|env|ini|cfg|toml|html|xml)$/i.test(lower)) {
-          continue;
-        }
-        files.push(child);
-      }
-    }
-  };
-  walk(root);
-  return files.sort();
-}
-
-function auditSkillForSecurity(root) {
-  const fileEntries = findReviewableFiles(root);
-  const findings = [];
-  const fileFingerprints = [];
-
-  for (const filePath of fileEntries) {
-    if (relative(root, filePath) === '.source.json') continue;
-    let text = "";
-    try {
-      text = readFileSync(filePath, "utf8");
-    } catch {
-      continue;
-    }
-    const rel = sanitizeDisplay(relative(root, filePath).split("\\").join("/"));
-    if (!text.trim()) continue;
-    const fingerprint = sha256(text);
-    fileFingerprints.push({ path: rel, hash: fingerprint });
-    for (const rule of reviewRuleSet()) {
-      if (rule.test(text)) {
-        findings.push({
-          id: rule.id,
-          kind: rule.kind,
-          file: rel,
-          message: `${rule.message} (${rule.id})`,
-        });
-      }
-    }
-  }
-
-  const uniqueIds = [...new Set(findings.map((entry) => entry.id))];
-  return {
-    findings,
-    ruleIds: uniqueIds,
-    files: fileFingerprints,
-  };
-}
-
-function buildReviewToken({ source, commit, selection, rulesetVersion, files }) {
-  const payload = [
-    String(source ?? ""),
-    String(commit ?? ""),
-    Array.isArray(selection) ? selection.join(",") : String(selection ?? ""),
-    rulesetVersion,
-    ...files.map(({ path, hash }) => `${path}:${hash}`),
-  ].join("\n");
-  return sha256(payload);
-}
-
-function skillContentHash(root) {
-  const entries = [];
-  function walk(directory) {
-    for (const entry of readdirSync(directory, {withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))) {
-      const path = join(directory,entry.name);
-      const rel = relative(root,path).split(sep).join('/');
-      if (rel === '.source.json') continue;
-      if (entry.isSymbolicLink()) throw new Error('Skill contains a symbolic link: ' + rel);
-      if (entry.isDirectory()) walk(path);
-      else entries.push([rel,sha256(readFileSync(path))]);
-    }
-  }
-  walk(root);
-  return sha256(JSON.stringify(entries));
-}
+// Kept outside the library: a committed or copied file must never count as your review.
+const reviewsPath = join(home, ".skillport", "reviews.json");
 
 function discoverSkills(root = skillsDir) {
   if (!existsSync(root)) return [];
@@ -750,6 +605,7 @@ function selectedClients() {
 }
 
 function linkAll({ dryRun = false } = {}) {
+  if (!dryRun) assertActiveSkillsSafe();
   const clients = selectedClients();
   const skills = discoverSkills();
   const links = clientLinks(clients, home, skillsDir, skills);
@@ -965,6 +821,42 @@ function adoptIdentity(options = {}) {
   return { changed: true, identity };
 }
 
+function insideGitWorkTree(start) {
+  for (let directory = resolve(start); ; directory = dirname(directory)) {
+    if (existsSync(join(directory, ".git"))) return true;
+    if (dirname(directory) === directory) return false;
+  }
+}
+
+// Each launcher script serves one system, and `node bin/skills.mjs` works on all of them.
+// Inside a Git work tree the files are tracked, so deleting them would appear as a change
+// that `skills sync` publishes to your other computers. They stay there.
+function trimUnusedLaunchers({ dryRun = false } = {}) {
+  const unused = (isWindows ? ["skills"] : ["skills.cmd", "skills.ps1"]).filter((name) =>
+    pathState(join(scriptDir, name))?.isFile(),
+  );
+  if (!unused.length) return;
+  const shown = unused.map((name) => `bin/${name}`).join(", ");
+  if (insideGitWorkTree(scriptDir)) {
+    console.log(`Kept ${shown}: this folder is in a Git work tree, where deleting tracked files would show up as changes.`);
+    return;
+  }
+  if (dryRun) {
+    console.log(`Would remove launcher scripts this system does not use: ${shown}`);
+    return;
+  }
+  const removed = [];
+  for (const name of unused) {
+    try {
+      rmSync(join(scriptDir, name));
+      removed.push(`bin/${name}`);
+    } catch (error) {
+      console.log(`Could not remove bin/${name}: ${error.message}. It is harmless; leave it.`);
+    }
+  }
+  if (removed.length) console.log(`Removed launcher scripts this system does not use: ${removed.join(", ")}`);
+}
+
 function ensureShellSetup(options = {}) {
   const index = process.argv.indexOf('--profile');
   if (index >= 0 && (!process.argv[index + 1] || process.argv[index + 1].startsWith('--'))) throw new Error('--profile requires a path');
@@ -1077,14 +969,21 @@ function collectDoctorState() {
     clients = selectedClients();
     const skills = discoverSkills();
     const names = new Set();
+    let skillsWithNotes = 0;
     for (const skill of skills) {
       const result = validateSkill(skill);
       const name = String(result.metadata.name || skill.folder).toLowerCase();
       if (names.has(name)) result.errors.push('duplicate skill name');
       names.add(name);
-      skillState.push({ name: skill.folder, valid: result.errors.length === 0, errors: result.errors, useCaseState: useCaseState(skill) });
+      const verdict = skillVerdict({ directory: skill.directory, folder: skill.folder, reviewsPath });
+      if (verdict.state === 'blocked') {
+        result.errors.push(`fails the security check (${verdict.audit.ruleIds.join(', ')}). Run "skills scan ${skill.folder}" to see why.`);
+      }
+      if (verdict.audit.warnings.length) skillsWithNotes++;
+      skillState.push({ name: skill.folder, valid: result.errors.length === 0, errors: result.errors, security: verdict.state, useCaseState: useCaseState(skill) });
       errors.push(...result.errors.map(error => skill.folder + ': ' + error));
     }
+    if (skillsWithNotes) info.push(`Security notes: ${skillsWithNotes} skill${skillsWithNotes === 1 ? '' : 's'} mention install or startup commands. Run "skills scan" to read them.`);
     const folders = new Set(skills.map(skill => skill.folder));
     if (existsSync(skillsDir)) for (const entry of readdirSync(skillsDir)) {
       if (!folders.has(entry) && !ignoredLibraryEntries.has(entry)) errors.push('Unexpected library entry: ' + entry);
@@ -1111,6 +1010,8 @@ function collectDoctorState() {
     }
     for (const skill of discoverSkills(shelfDir)) {
       if (names.has(skill.folder.toLowerCase())) errors.push('Skill exists in active library and shelf: ' + skill.folder);
+      const verdict = skillVerdict({ directory: skill.directory, folder: skill.folder, reviewsPath });
+      if (verdict.state === 'blocked') info.push(`WARN: shelf/${skill.folder} will be refused at unshelve (${verdict.audit.ruleIds.join(', ')}). Run "skills scan ${skill.folder}".`);
     }
     if (existsSync(join(repoRoot, '.git'))) {
       if (existsSync(pluginManifestPath)) pluginMetadataState(errors);
@@ -1201,16 +1102,14 @@ function unshelveSkills(names) {
           validation.errors.map((e) => `  ${e}`).join("\n"),
       );
     }
-    const security = auditSkillForSecurity(skill.directory);
-    const sourcePath = join(skill.directory,'.source.json');
-    const approval = existsSync(sourcePath) ? readJson(sourcePath) : null;
-    const approved = approval?.overrideAccepted === true && approval.rulesetVersion === securityRulesetVersion && approval.contentHash === skillContentHash(skill.directory);
-    if (security.findings.length && !approved) {
-      console.error(`Cannot unshelve "${name}" because the skill fails the import security review:`);
-      for (const finding of security.findings) {
+    const verdict = skillVerdict({ directory: skill.directory, folder: name, reviewsPath });
+    if (verdict.state === "blocked") {
+      console.error(`Cannot unshelve "${name}" because the skill fails the security check:`);
+      for (const finding of verdict.audit.findings) {
         console.error(`- [${finding.id}] ${finding.file}: ${finding.message}`);
       }
-      throw new Error("Blocked import review while unshelving the skill.");
+      console.error(`Read the files, then accept them with: skills scan ${name} --reviewed ${verdict.token}`);
+      throw new Error("Blocked by the security check while unshelving the skill.");
     }
   }
 
@@ -1246,6 +1145,126 @@ function newSkill(name, {useCases=false} = {}) {
   );
 }
 
+function skillsToScan(names) {
+  const active = discoverSkills().map((skill) => ({ ...skill, location: "skills" }));
+  const shelved = discoverSkills(shelfDir).map((skill) => ({ ...skill, location: "shelf" }));
+  if (!names.length) return [...active, ...shelved];
+  return names.flatMap((name) => {
+    assertSimpleName(name);
+    const matches = [...active, ...shelved].filter((skill) => skill.folder === name);
+    if (!matches.length) throw new Error(`No skill named "${name}" in skills/ or shelf/. Run "skills list" or "skills shelf".`);
+    return matches;
+  });
+}
+
+function scanSkills(args) {
+  const names = [];
+  let reviewed = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--reviewed") {
+      if (reviewed || !args[i + 1] || args[i + 1].startsWith("--")) throw new Error("scan requires exactly one token after --reviewed.");
+      reviewed = args[++i];
+    } else if (args[i].startsWith("--")) throw new Error(`Unknown scan option: ${args[i]}`);
+    else names.push(args[i]);
+  }
+  if (reviewed && new Set(names).size !== 1) throw new Error('Accept one skill at a time: skills scan <name> --reviewed <token>.');
+
+  const skills = skillsToScan(names);
+  if (!skills.length) {
+    console.log("No skills to scan.");
+    return;
+  }
+  const labels = { clean: "clean", notes: "clean, with notes", approved: "blocked by the rules, but you accepted it", blocked: "BLOCKED" };
+  const totals = { clean: 0, notes: 0, approved: 0, blocked: 0 };
+  for (const skill of skills) {
+    const verdict = skillVerdict({ directory: skill.directory, folder: skill.folder, reviewsPath });
+    if (reviewed) {
+      if (verdict.state !== "blocked") throw new Error(`${skill.folder} has nothing to accept (${labels[verdict.state]}).`);
+      if (verdict.audit.findings.some((finding) => finding.approvable === false)) {
+        throw new Error(`${skill.folder} contains something that cannot be accepted. Remove it (see "skills scan ${skill.folder}").`);
+      }
+      if (reviewed !== verdict.token) {
+        throw new Error(`The token does not match the current files of ${skill.folder}. Run "skills scan ${skill.folder}" again and read the new result.`);
+      }
+      recordReview(reviewsPath, skill.folder, verdict.audit);
+      console.log(`Recorded your review of ${skill.folder} on this machine.`);
+      console.log("It covers these exact files. If any file changes, the skill needs review again.");
+      return;
+    }
+    totals[verdict.state]++;
+    console.log(`${skill.folder} (${skill.location}/): ${labels[verdict.state]}`);
+    for (const finding of verdict.audit.findings) console.log(`  - [${finding.id}] ${finding.file}: ${finding.message}`);
+    for (const note of verdict.audit.warnings) console.log(`  note [${note.id}] ${note.file}: ${note.message}`);
+    if (verdict.state === "blocked") {
+      if (verdict.audit.findings.some((finding) => finding.approvable === false)) {
+        console.log("  This cannot be accepted. Remove the link, then scan again.");
+      } else {
+        console.log(`  Read the files first. If you trust them: skills scan ${skill.folder} --reviewed ${verdict.token}`);
+      }
+    }
+  }
+  console.log(
+    `\nScanned ${skills.length}: ${totals.clean + totals.notes} clean, ${totals.approved} accepted by you, ${totals.blocked} blocked.\n` +
+      "The scan looks for known risky patterns. It is a safety net, not a guarantee: read skills you did not write.",
+  );
+  if (totals.blocked) process.exitCode = 1;
+}
+
+function blockedActiveSkills() {
+  const blocked = discoverSkills()
+    .map(({ folder, directory }) => ({ folder, directory, verdict: skillVerdict({ directory, folder, reviewsPath }) }))
+    .filter(({ verdict }) => verdict.state === "blocked")
+    .map(({ folder, directory, verdict }) => ({ folder, directory, reason: verdict.audit.ruleIds.join(", ") }));
+  // Discovery ignores links, but a client linked to all of skills/ would still follow one.
+  const linked = existsSync(skillsDir)
+    ? readdirSync(skillsDir, { withFileTypes: true })
+        .filter((entry) => entry.isSymbolicLink())
+        .map((entry) => ({ folder: entry.name, directory: join(skillsDir, entry.name), reason: "symlink" }))
+    : [];
+  return [...blocked, ...linked];
+}
+
+// Pulled files are already on disk, where some clients can see them, so anything
+// unreviewed moves to the shelf until you accept it on this machine.
+function quarantinePulledSkills() {
+  const blocked = blockedActiveSkills();
+  if (!blocked.length) return;
+  mkdirSync(shelfDir, { recursive: true });
+  const moved = [], stuck = [];
+  for (const { folder, directory, reason } of blocked) {
+    const target = join(shelfDir, folder);
+    if (pathState(target)) {
+      stuck.push(`  ${folder}: ${reason}`);
+      continue;
+    }
+    removeLinks(folder);
+    renameSync(directory, target);
+    moved.push(`  ${folder}: ${reason}`);
+  }
+  const report = ["Pulled skills failed the security check. Nothing was pushed."];
+  if (moved.length) {
+    report.push(
+      "Moved to shelf/, where no client loads them:",
+      ...moved,
+      'Read each one with "skills scan <name>". To keep it: "skills scan <name> --reviewed <token>", then "skills unshelve <name>".',
+      'To drop it: delete shelf/<name>. Syncing while it is still on the shelf publishes that move.',
+    );
+  }
+  if (stuck.length) report.push("Still in skills/ because shelf/ has the same name. Remove these yourself now:", ...stuck);
+  throw new Error(report.join("\n"));
+}
+
+// Connecting clients makes every active skill live, so refuse until the unreviewed ones are dealt with.
+function assertActiveSkillsSafe(heading = "Nothing was connected") {
+  const blocked = blockedActiveSkills();
+  if (!blocked.length) return;
+  const list = blocked.map(({ folder, reason }) => `  ${folder}: ${reason}`).join("\n");
+  throw new Error(
+    `${heading} because ${blocked.length === 1 ? "this skill fails" : "these skills fail"} the security check:\n${list}\n` +
+      'Run "skills scan <name>" to read why. Remove the skill, or accept it after reading it with "skills scan <name> --reviewed <token>".',
+  );
+}
+
 function listShelf() {
   const shelved = discoverSkills(shelfDir);
   if (!shelved.length) {
@@ -1264,7 +1283,62 @@ function listShelf() {
   }
 }
 
-function syncRepo(message) {
+async function confirm(question) {
+  if (!process.stdin.isTTY) return false;
+  const input = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await input.question(question)).trim().toLowerCase();
+  input.close();
+  return answer === "y" || answer === "yes";
+}
+
+// Secrets, this machine's own settings, and half-finished import folders must never be published.
+const sensitivePath =
+  /(^|\/)(\.env(\..*)?|\.skillport|\.skillport-import-[^/]*|id_rsa[^/]*|id_ed25519[^/]*)(\/|$)|\.(pem|key|p12|pfx)$/i;
+
+async function reviewSyncChanges({ yes }) {
+  const status = execute("git", ["status", "--porcelain", "-z", "--untracked-files=all"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (status.error || status.status !== 0) throw new Error(`git status failed: ${status.error?.message ?? status.stderr}`);
+  const entries = status.stdout.split("\0").filter(Boolean);
+  const codes = [];
+  const paths = [];
+  const oldPaths = [];
+  for (let index = 0; index < entries.length; index++) {
+    codes.push(entries[index].slice(0, 2));
+    paths.push(entries[index].slice(3));
+    // A rename or copy lists the old path as the next entry.
+    if (/[RC]/.test(entries[index].slice(0, 2))) oldPaths.push(entries[++index]);
+  }
+  if (!codes.length) return;
+  const blocked = [...paths, ...oldPaths].filter((path) => sensitivePath.test(path));
+  if (blocked.length) {
+    throw new Error(
+      `Sync stopped: these paths look private or unfinished and must not be published:\n  ` +
+        `${blocked.slice(0, 10).join("\n  ")}${blocked.length > 10 ? `\n  ...and ${blocked.length - 10} more` : ""}\n` +
+        `Move them out of the library, or add them to .gitignore, then run "skills sync" again.`,
+    );
+  }
+  const groups = new Map();
+  codes.forEach((code, index) => {
+    const parts = paths[index].split("/");
+    const key = `${code.trim() || "?"} ${parts.slice(0, parts.length > 1 ? 2 : 1).join("/")}`;
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  });
+  console.log(`Sync will commit and push ${codes.length} changed ${codes.length === 1 ? "file" : "files"}:`);
+  for (const [key, count] of [...groups].slice(0, 40)) console.log(`  ${key}  (${count} ${count === 1 ? "file" : "files"})`);
+  if (groups.size > 40) console.log(`  ...and ${groups.size - 40} more groups`);
+  if (yes) return;
+  if (!process.stdin.isTTY) {
+    throw new Error('Sync needs your confirmation. Run it in a terminal, or pass --yes after reading the list above.');
+  }
+  if (!(await confirm("Commit and push these changes? [y/N] "))) {
+    throw new Error("Sync cancelled. Nothing was committed or pushed.");
+  }
+}
+
+async function syncRepo(message, { yes = false } = {}) {
   if (!existsSync(join(repoRoot,'.git'))) throw new Error('Sync requires a Git-backed library. Use a clone of your own repository with --library.');
   const operationMarkers = [
     ["rebase", "rebase-merge"],
@@ -1281,6 +1355,9 @@ function syncRepo(message) {
       );
     }
   }
+
+  assertActiveSkillsSafe("Nothing was committed or pushed");
+  await reviewSyncChanges({ yes });
 
   const workingSkillChanges = capture("git", ["status", "--short", "--", "skills"]);
   const workingManifestChanges = capture("git", [
@@ -1352,6 +1429,7 @@ function syncRepo(message) {
     );
   }
   // Reconcile after receiving remote skill changes, even if pushing fails.
+  quarantinePulledSkills();
   linkAll();
   run("git", ["push"]);
 }
@@ -1696,6 +1774,10 @@ async function importSkill(url, options = {}) {
       renameSync(entry.stage, entry.target);
       entry.stage = null;
       installed.push({ folder: entry.folder, target: entry.target });
+      // Findings reach this point only with a matching --reviewed token, typed on this machine.
+      if (entry.audit.findings.length) {
+        recordReview(reviewsPath, entry.folder, auditSkillForSecurity(entry.target));
+      }
       const location = isShelfImport ? "shelf" : "skills";
       console.log(`Imported ${entry.folder} to ${location}/ from ${url} at ${sha}.`);
     }
@@ -1787,7 +1869,8 @@ function listSkills() {
     console.log(`  ${metadata.description ?? "(no description)"}\n`);
   }
 
-  const totalChars = skills.reduce((sum, skill) => {
+  const listed = skills.filter((skill) => !isHiddenFromModel(skill));
+  const totalChars = listed.reduce((sum, skill) => {
     const { metadata } = parseFrontmatter(skill.skillFile);
     return sum + (metadata.description ?? "").length;
   }, 0);
@@ -1796,9 +1879,10 @@ function listSkills() {
 
   const shelved = discoverSkills(shelfDir);
   const shelfInfo = shelved.length ? ` · ${shelved.length} shelved` : "";
+  const hiddenInfo = skills.length > listed.length ? ` (${skills.length - listed.length} hidden from the model)` : "";
 
   console.log(
-    `${skills.length} active · ${totalChars} chars · ${percentage}% of budget${shelfInfo}\n` +
+    `${skills.length} active${hiddenInfo} · ${totalChars} chars · ${percentage}% of budget${shelfInfo}\n` +
       `Every client already sees all of them. Use "skills use <name>" only when a project ` +
       `should carry its own copy.`,
   );
@@ -1842,6 +1926,15 @@ function useSkills(names) {
     }
     throw new Error(
       `Not in the library: ${missing.join(", ")}. Run "skills list" to see what is available.`,
+    );
+  }
+
+  const unsafe = names.filter(
+    (name) => skillVerdict({ directory: available.get(name).directory, folder: name, reviewsPath }).state === "blocked",
+  );
+  if (unsafe.length) {
+    throw new Error(
+      `Nothing was copied because these skills fail the security check: ${unsafe.join(", ")}. Run "skills scan <name>" to read why.`,
     );
   }
 
@@ -1954,8 +2047,12 @@ Commands:
   shell-setup          Add the local skills alias and Copilot allowlist to your profile
   install [--dry-run] [--yes] [--no-shell]
                        Prepare the library for this machine with adopt + link + shell setup
-  doctor [--json]      Validate skills, client links, and Git state
-  sync [message]       Commit, rebase-pull, and push library changes safely
+  doctor [--json]      Validate skills, client links, security checks, and Git state
+  scan [name]... [--reviewed <token>]
+                       Run the security check on active and shelved skills, or accept
+                       one you have read
+  sync [message] [--yes]
+                       Show what will be published, then commit, rebase-pull, and push
   import <GitHub URL> [skill] [--reviewed <token>]
                        Import a complete skill directory at a pinned commit.
                        Name a skill, or pass --all, for repositories holding several.
@@ -1966,11 +2063,11 @@ Options:
   --clients <names>    auto, none, or claude,codex,copilot,vscode,antigravity
   --force              With "usecases", overwrite files that already exist
   --all                With "import", take every skill in the repository
-  --reviewed <token>   Re-approve an import after reviewing the prior security findings
+  --reviewed <token>   Accept a skill after reading the security findings shown for it
   --commit <sha>       With import, fetch an exact full 40-character commit SHA
   --use-cases          With import or new, generate optional USE_CASES.html documentation
   --dry-run            Preview shell and install changes without writing them
-  --yes                Confirm non-interactive install actions`);
+  --yes                Confirm non-interactive install and sync actions`);
 }
 
 async function main() {
@@ -1979,6 +2076,9 @@ async function main() {
     switch (command) {
       case "link":
         linkAll({ dryRun: args.includes('--dry-run') });
+        break;
+      case "scan":
+        scanSkills(args);
         break;
       case "list":
         listSkills();
@@ -2050,6 +2150,7 @@ async function main() {
           if (addStarter) console.log('Would add only the skill-shelf starter.');
           linkAll({ dryRun: true });
           if (!noShell) ensureShellSetup({ dryRun: true });
+          trimUnusedLaunchers({ dryRun: true });
           console.log("Install dry run: no filesystem changes were written.");
           break;
         }
@@ -2059,6 +2160,7 @@ async function main() {
         }
 
         preflightLinks(clientLinks(selectedClients(), home, skillsDir, discoverSkills()));
+        assertActiveSkillsSafe();
         // Preview validates shell configuration before library or client writes.
         if (!noShell) ensureShellSetup({dryRun:true});
         if (selectedClients().includes('copilot') && !resolveCommand('copilot')) throw new Error('Selected Copilot executable is missing; install it separately or deselect copilot.');
@@ -2084,6 +2186,7 @@ async function main() {
         }
         mkdirSync(dirname(settings.config), {recursive:true});
         writeJson(settings.config, {library:repoRoot});
+        trimUnusedLaunchers();
         break;
       }
       case "doctor":
@@ -2096,7 +2199,7 @@ async function main() {
         }
         break;
       case "sync":
-        syncRepo(args.join(" "));
+        await syncRepo(args.filter((arg) => arg !== "--yes").join(" "), { yes: args.includes("--yes") });
         break;
       case "import": {
         const values = {}, positional = [], flags = new Set();

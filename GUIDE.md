@@ -127,13 +127,15 @@ Copy or move a skill folder straight into `skills/`, then run one command:
 
 ```sh
 cp -R ~/Downloads/my-skill ~/skillport/skills/
+skills scan my-skill
 skills link
 ```
 
-`skills link` creates missing links for selected clients and prints what it
-wired. It does not generate HTML documentation. Use `skills usecases <name>`
-if you want that optional guide. In a Git-backed library, run `skills sync`
-afterwards to publish and back it up.
+`skills scan` is the security check (see the next section). `skills link` creates
+missing links for selected clients and prints what it wired. It refuses to run
+while a skill fails the security check. It does not generate HTML documentation.
+Use `skills usecases <name>` if you want that optional guide. In a Git-backed
+library, run `skills sync` afterwards to publish and back it up.
 
 You do not have to register the folder anywhere. But half your clients see it
 before `link` runs and half do not, which is why the command is not optional.
@@ -154,7 +156,7 @@ skipped by every client, and `doctor` says so by name.
 
 ### Then write down how to use it
 
-However the skill arrived, give it a use-case page:
+However the skill arrived, you can give it a use-case page. It is optional:
 
 ```sh
 skills usecases my-skill
@@ -166,13 +168,71 @@ showing what the skill does, how to trigger it in each client, and sample
 prompts with copy buttons. The generated prompts are placeholders derived from
 the `description`; replace them with prompts you would really type, then delete
 the `SKILLS-DRAFT` comment line so `skills doctor` stops calling it a draft.
-`skills import` and `skills link` both write the page for you, and
-`skills doctor` fails when a skill does not have one.
+`skills new` and `skills import` write the page only when you add `--use-cases`;
+`skills link` never writes it, and `skills doctor` does not fail when it is missing.
 
 The page is for you, not the agent. Nothing reads it at runtime, and it is
 deliberately excluded from the multi-file check, so adding it never triggers the
 Copilot `--add-dir` requirement. Do not link to it from `SKILL.md`, or the agent
 will start loading your notes as instructions.
+
+### Every skill is checked on the way in
+
+A skill is instructions your AI will follow, so an unfamiliar one deserves the
+same care as a script you downloaded. Skillport runs one deterministic check on
+every path a skill can take into the library:
+
+| How it arrives | Checked by | If flagged |
+| --- | --- | --- |
+| `skills import` (to `skills/` or the shelf) | the import itself, before anything goes live | import stops and prints a review token |
+| `skills unshelve` | the unshelve, before the move | unshelve stops |
+| Dropped in, written by an AI client, or pulled with Git | `skills doctor` (error), `skills link` and `skills install` (refuse to connect), `skills sync` (refuses to publish, and after a pull refuses to update links) | you decide, as below |
+| Sitting on the shelf | `skills doctor` warns | the unshelve will be refused |
+
+What it reads: **every file**, not only Markdown, including `.bat`, `.ps1`, `.sh`
+and files with no extension. It blocks on:
+
+- invisible or direction-changing Unicode next to normal text, and Unicode tag
+  characters (zero-width joiners inside emoji are fine);
+- language that tells the agent to ignore its guardrails or hide actions from you;
+- download-and-run commands: `curl | bash`, encoded PowerShell, `iex` on web
+  content, `certutil -urlcache`, `bitsadmin /transfer`, `mshta http…`;
+- flags that turn off permission checks, such as `--dangerously-skip-permissions`;
+- a named credential or key file (`~/.aws/credentials`, `GITHUB_TOKEN`, an SSH
+  key) that appears next to something that sends it away;
+- compiled files (`.exe`, `.dll`, `.so`, `.jar` and anything that starts like an
+  executable, even when named `.png`), files over 5 MB, and symbolic links.
+
+It only *notes*, without blocking, package-install commands (`npm install`,
+`pip install`, `winget install`…) and ways to start something later (scheduled
+tasks, cron, startup entries). `skills doctor` summarises the notes;
+`skills scan` lists them.
+
+When something is flagged, nothing is deleted. Look first:
+
+```sh
+skills scan my-skill                       # shows each finding, and a token
+skills scan my-skill --reviewed <token>    # after you have read the files
+```
+
+The second command records your acceptance on **this machine** in
+`~/.skillport/reviews.json` (`%USERPROFILE%\.skillport\reviews.json` on
+Windows). It covers those exact files: change any one and the skill is blocked
+again. The record lives outside the library, and nothing inside a skill or a
+library (`.source.json`, a committed `reviews.json`) counts as approval, so a
+skill you pull or copy from somewhere cannot arrive pre-approved. On another
+computer you read and accept it again. A symbolic link cannot be accepted,
+because what it points at can change; remove it. Typing `--reviewed <token>` on
+`import` records the same local approval.
+
+The check stops at the `skills` commands. A plain `git pull`, or copying a folder
+into `skills/`, puts files where some clients can already see them, so use
+`skills sync`, or run `skills doctor` right away.
+
+This is pattern matching. It catches the common tricks, and it also flags the
+occasional innocent document that quotes one of them (a security guide, for
+example). That is what the acceptance step is for. It cannot promise that a
+skill is safe: read the ones you did not write.
 
 ### Publishing
 
@@ -180,8 +240,12 @@ will start loading your notes as instructions.
 skills sync "add my-skill"
 ```
 
-Commits, rebase-pulls, and pushes. It refuses to run in the middle of a rebase
-or merge, and prints every Git command it runs.
+Lists the files it is about to publish, grouped by folder, and asks before going
+on (`--yes` skips the question in a script, after you have read the list). It
+refuses while a skill fails the security check, and while private-looking files
+are waiting to be committed: `.env`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, SSH key
+files, and `.skillport/`. Then it commits, rebase-pulls, and pushes. It refuses
+to run in the middle of a rebase or merge, and prints every Git command it runs.
 
 ---
 
@@ -336,9 +400,8 @@ nested one folder deeper is invisible. Grouping related skills into a parent
 folder would silently switch them all off.
 
 Keep them organised by name instead. Related skills sort together when they
-share a prefix, which is why the project set reads `universal-skill-probe`,
-`commit-message`, `universal-skill-probe`, and so on. `skills list` shows the
-whole inventory alphabetically, so a shared prefix is the grouping.
+share a prefix, such as `commit-message` and `commit-review`. `skills list`
+shows the whole inventory alphabetically, so a shared prefix is the grouping.
 
 `skills use` is the one exception. It makes **real copies** inside a project,
 because Copilot resolves a symlink to its real path and then refuses to read it
@@ -436,8 +499,9 @@ version.
 | `skills usecases [name]...` | Writes `USE_CASES.html`, the human-facing page for a skill. Add `--force` to overwrite. |
 | `skills use <name>...` | Copies skills into the current project. |
 | `skills unuse <name>...` | Removes copies that `skills use` made. |
-| `skills doctor` | Validates skills, links, client wiring, and Git state. |
-| `skills sync [message]` | Commits, rebase-pulls, and pushes. |
+| `skills doctor` | Validates skills, links, client wiring, security checks, and Git state. |
+| `skills scan [name]...` | Runs the security check on active and shelved skills. Add `--reviewed <token>` (one skill) to accept it after reading it. |
+| `skills sync [message]` | Lists what will be published, asks, then commits, rebase-pulls, and pushes. `--yes` skips the question. |
 | `skills import <URL> [skill]` | Imports a skill from GitHub at a pinned commit. Name a skill to skip the prompt, or pass `--all` to import every skill in the repo. |
 
 ---
@@ -517,6 +581,12 @@ manually uploaded Chat skills require separate updates.
 Reviewed shelf imports can activate while their content and review rules remain
 unchanged. Editing a skill invalidates that approval. Review checks identify
 patterns worth inspecting; they do not prove arbitrary imported code safe.
+Approvals, whether from `--reviewed` on an import or on `skills scan`, live in
+`~/.skillport/reviews.json`, outside the library, and are never synchronized.
+
+Skills marked `disable-model-invocation: true` load only when you name them, so
+`skills list` leaves them out of the startup-budget figure and says how many are
+hidden from the model.
 # Reproducible, minimal imports
 
 Import copies the skill's required assets without generating an extra HTML guide.
