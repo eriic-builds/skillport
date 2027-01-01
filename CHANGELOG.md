@@ -15,13 +15,14 @@ and hand-apply anything you want.
 ### Added
 - `skills scan [name]... [--reviewed <token>]` runs the security check on active
   and shelved skills and records an acceptance on the current machine
-  (`.skillport/reviews.json`, never published).
+  (`~/.skillport/reviews.json`, outside the library).
 - The same check now guards every way a skill arrives, not only `import` and
   `unshelve`: `doctor` reports a failing active skill as an error and a failing
-  shelved skill as a warning; `link` and `install` refuse to connect; `sync`
-  refuses to publish, and after a pull refuses to update links.
+  shelved skill as a warning; `link`, `install`, `unshelve` and `use` refuse;
+  `sync` refuses to publish, and moves a failing skill it pulled to `shelf/`.
 - The check reads every file (scripts, `.bat`, files with no extension), blocks
-  compiled files, files over 5 MB, symbolic links, Unicode tag characters and
+  compiled files, files over 5 MB, symbolic links, bundled `node_modules`,
+  Unicode tag characters and
   Windows download-and-run patterns (encoded PowerShell, `iex` on web content,
   `certutil -urlcache`, `bitsadmin /transfer`, `mshta`), and notes package-install
   commands and startup entries without blocking.
@@ -40,6 +41,9 @@ and hand-apply anything you want.
   Detection of the attacks the rules target is covered by tests.
 - The ruleset is now `skillport-security-v2`. Approvals recorded under v1 must be
   repeated once.
+- `.source.json` no longer counts as an approval. It only records where a skill
+  came from, so a skill accepted at import by an older version needs one local
+  `skills scan <name> --reviewed <token>`.
 - `skills sync` in a script now needs `--yes`.
 - Review tokens use code-unit file ordering, so they are identical on every
   machine and locale.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, readlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
 // Bump when the rules change so earlier approvals are reviewed again.
@@ -123,13 +123,24 @@ export function auditSkillForSecurity(root) {
   const warnings = [];
   const files = [];
 
+  // Dependencies are not scanned, but they are fingerprinted so a review cannot outlive a change.
+  const fingerprint = (path) => {
+    for (const entry of readdirSync(path, { withFileTypes: true }).sort(byName)) {
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) fingerprint(child);
+      else if (entry.isFile() || entry.isSymbolicLink()) {
+        const value = entry.isSymbolicLink() ? readlinkSync(child) : readFileSync(child);
+        files.push({ path: sanitizeDisplay(relative(root, child).split(sep).join('/')), hash: sha256(value) });
+      }
+    }
+  };
+
   const walk = (directory) => {
     // Code-unit order, so a review token is the same on every machine and locale.
     for (const entry of readdirSync(directory, { withFileTypes: true }).sort(byName)) {
-      if (entry.name === '.git' || entry.name === 'node_modules' || systemJunk.has(entry.name)) continue;
+      if (entry.name === '.git') continue;
       const path = join(directory, entry.name);
       const rel = sanitizeDisplay(relative(root, path).split(sep).join('/'));
-      if (rel === '.source.json') continue;
       if (entry.isSymbolicLink()) {
         findings.push({
           id: 'symlink',
@@ -141,14 +152,24 @@ export function auditSkillForSecurity(root) {
         continue;
       }
       if (entry.isDirectory()) {
-        walk(path);
+        if (entry.name === 'node_modules') {
+          findings.push({
+            id: 'bundled-dependencies',
+            kind: 'block',
+            file: rel,
+            message: 'Is a folder of installed dependencies, which is not scanned. Delete it unless you installed it yourself. (bundled-dependencies)',
+          });
+          fingerprint(path);
+        } else walk(path);
         continue;
       }
       if (!entry.isFile()) continue;
 
       const bytes = readFileSync(path);
-      files.push({ path: rel, hash: sha256(bytes) });
       const binary = bytes.subarray(0, 8000).includes(0);
+      // The operating system writes these. A readable or executable one is not what its name says.
+      if (systemJunk.has(entry.name) && binary && !looksExecutable(bytes)) continue;
+      files.push({ path: rel, hash: sha256(bytes) });
       if (compiledBinary.test(entry.name) || looksExecutable(bytes) || (binary && !harmlessBinary.test(entry.name))) {
         findings.push({
           id: 'binary-file',
@@ -213,8 +234,8 @@ export function skillContentHash(root) {
   return sha256(JSON.stringify(entries));
 }
 
-// Reviews made on this machine live outside the skill, so a skill pulled from
-// elsewhere cannot arrive already "approved".
+// A review counts only if this machine recorded it, outside the library. Nothing
+// that arrives with a skill or a pull can approve itself.
 export function reviewToken(folder, audit) {
   return buildReviewToken({
     source: 'local',
@@ -237,8 +258,8 @@ function readReviews(reviewsPath) {
 
 export function recordReview(reviewsPath, folder, audit) {
   const reviews = readReviews(reviewsPath);
-  reviews[folder] = {
-    token: reviewToken(folder, audit),
+  reviews[reviewToken(folder, audit)] = {
+    skill: folder,
     rulesetVersion: securityRulesetVersion,
     reviewedAt: new Date().toISOString(),
   };
@@ -247,7 +268,7 @@ export function recordReview(reviewsPath, folder, audit) {
 }
 
 // One verdict for every entry point: clean, notes (warnings only), approved
-// (blocked but reviewed on this machine or at import), or blocked.
+// (blocked but reviewed on this machine), or blocked.
 export function skillVerdict({ directory, folder, reviewsPath }) {
   const audit = auditSkillForSecurity(directory);
   const token = reviewToken(folder, audit);
@@ -256,22 +277,6 @@ export function skillVerdict({ directory, folder, reviewsPath }) {
   }
   if (audit.findings.some((finding) => finding.approvable === false)) return { state: 'blocked', audit, token };
 
-  if (readReviews(reviewsPath)[folder]?.token === token) return { state: 'approved', audit, token };
-
-  const sourcePath = join(directory, '.source.json');
-  if (existsSync(sourcePath)) {
-    try {
-      const approval = JSON.parse(readFileSync(sourcePath, 'utf8'));
-      if (
-        approval?.overrideAccepted === true &&
-        approval.rulesetVersion === securityRulesetVersion &&
-        approval.contentHash === skillContentHash(directory)
-      ) {
-        return { state: 'approved', audit, token };
-      }
-    } catch {
-      // An unreadable or tampered .source.json is not an approval.
-    }
-  }
+  if (Object.hasOwn(readReviews(reviewsPath), token)) return { state: 'approved', audit, token };
   return { state: 'blocked', audit, token };
 }

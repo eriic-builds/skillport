@@ -188,20 +188,25 @@ The same security check guards every way a skill can arrive, not just `import`:
 | --- | --- | --- |
 | `skills import` | Before anything goes live | Import stops and prints a review token |
 | `skills unshelve` | Before the skill moves out of `shelf/` | Unshelve stops |
-| Dropped into `skills/`, written by an AI client, or pulled with Git | `skills doctor`, `skills link`, `skills install` and `skills sync` | Doctor reports an error; link, install and sync refuse to continue |
+| Dropped into `skills/` or written by an AI client | `skills doctor`, `link`, `install`, `sync`, `unshelve`, `use` | Doctor reports an error; the others refuse to continue |
+| Pulled by `skills sync` | Right after the pull | The skill moves to `shelf/` and nothing is pushed |
 
 Run `skills scan` to check everything now, or `skills scan <name>` for one skill.
 A flagged skill is not deleted. Read it, then either remove it or accept it on
 this machine with `skills scan <name> --reviewed <token>`. The acceptance covers
-those exact files and is stored in `.skillport/reviews.json`, which is never
-published. Change a file and the skill needs review again.
+those exact files and is stored in `~/.skillport/reviews.json`, outside the
+library, so it never travels with a skill. Change a file and the skill needs
+review again.
+
+The check runs when you use a `skills` command. After a plain `git pull` or a
+manual copy, some clients can see the files at once, so run `skills doctor`.
 
 The check looks at every file in a skill, not just Markdown: hidden Unicode,
 instructions that override the agent or hide actions from you, download-and-run
 commands for macOS, Linux and Windows PowerShell, credentials sent elsewhere,
-compiled files, and symbolic links. Install commands and startup entries are
-reported as notes without blocking. It is a safety net, not a guarantee: read any
-skill you did not write.
+compiled files, bundled `node_modules` folders, and symbolic links. Install
+commands and startup entries are reported as notes without blocking. It is a
+safety net, not a guarantee: read any skill you did not write.
 
 Standalone imports save files locally without creating a Git repository.
 Git-backed imports commit the additions; unrelated staged changes block the

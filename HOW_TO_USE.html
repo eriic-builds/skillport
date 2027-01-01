@@ -773,7 +773,7 @@ zip -r ~/Downloads/commit-message.zip commit-message/</code><button class="copy"
             </article>
             <article class="route-card">
               <h3>Sync stops before publishing</h3>
-              <p>Either a skill fails the security check, or a private-looking file (<code>.env</code>, a key, <code>.skillport/</code>) is waiting to be committed. Move it out of the library or add it to <code>.gitignore</code>. In a script, pass <code>--yes</code> after reading the list it prints.</p>
+              <p>Either a skill fails the security check, or a private-looking file (<code>.env</code>, a key, <code>.skillport/</code>) is waiting to be committed. Move it out of the library or add it to <code>.gitignore</code>. A failing skill that arrived with a pull is moved to <code>shelf/</code>: scan it, accept it if you trust it, then <code>skills unshelve</code> it. In a script, pass <code>--yes</code> after reading the list it prints.</p>
             </article>
             <article class="route-card">
               <h3>Cowork has an old version</h3>

@@ -136,4 +136,6 @@ If the laptop is managed, these are the usual snags:
   publish. Check your employer's policy on personal AI tools and skills first.
 
 Every skill is security-checked on the way in. See the README section "Every
-skill is checked on the way in", or run `skills scan`.
+skill is checked on the way in", or run `skills scan`. Approvals you made on
+another computer do not carry over: a flagged skill has to be read and accepted
+again on this one.

@@ -24,6 +24,14 @@ function gitLibrary(s) {
   git('add','.gitignore');git('commit','-m','initial');
   return git;
 }
+test('a single import accepted with --reviewed is approved on this machine and can be linked', t=>{
+  const s=sandbox(t);source(s,true);s.run('link','--clients','none');
+  const token=s.run('import','https://github.com/fixture/skills','example').stderr.match(/Review token: ([a-f0-9]+)/)[1];
+  const approved=s.run('import','https://github.com/fixture/skills','example','--reviewed',token);
+  assert.equal(approved.status,0,approved.stderr);
+  assert.equal(s.run('link').status,0);
+  assert.ok(existsSync(join(s.home,'.skillport','reviews.json')));
+});
 test('post-commit client conflict retains committed skill and clean index', t=>{
   const s=sandbox(t);source(s);const git=gitLibrary(s);
   s.run('link','--clients','none');

@@ -216,12 +216,18 @@ skills scan my-skill --reviewed <token>    # after you have read the files
 ```
 
 The second command records your acceptance on **this machine** in
-`.skillport/reviews.json`. It covers those exact files: change any one and the
-skill is blocked again. The file is machine-local on purpose (`sync` refuses to
-publish it), so a skill you pull from somewhere cannot arrive pre-approved. A
-symbolic link cannot be accepted, because what it points at can change; remove it.
-An import you accepted with `--reviewed` keeps that acceptance in `.source.json`
-for the same content and rule version.
+`~/.skillport/reviews.json` (`%USERPROFILE%\.skillport\reviews.json` on
+Windows). It covers those exact files: change any one and the skill is blocked
+again. The record lives outside the library, and nothing inside a skill or a
+library (`.source.json`, a committed `reviews.json`) counts as approval, so a
+skill you pull or copy from somewhere cannot arrive pre-approved. On another
+computer you read and accept it again. A symbolic link cannot be accepted,
+because what it points at can change; remove it. Typing `--reviewed <token>` on
+`import` records the same local approval.
+
+The check stops at the `skills` commands. A plain `git pull`, or copying a folder
+into `skills/`, puts files where some clients can already see them, so use
+`skills sync`, or run `skills doctor` right away.
 
 This is pattern matching. It catches the common tricks, and it also flags the
 occasional innocent document that quotes one of them (a security guide, for
@@ -576,9 +582,8 @@ manually uploaded Chat skills require separate updates.
 Reviewed shelf imports can activate while their content and review rules remain
 unchanged. Editing a skill invalidates that approval. Review checks identify
 patterns worth inspecting; they do not prove arbitrary imported code safe.
-Approvals you make with `skills scan <name> --reviewed <token>` live in
-`.skillport/reviews.json`; like `local.json`, that file is machine-specific and
-must not be synchronized.
+Approvals, whether from `--reviewed` on an import or on `skills scan`, live in
+`~/.skillport/reviews.json`, outside the library, and are never synchronized.
 
 Skills marked `disable-model-invocation: true` load only when you name them, so
 `skills list` leaves them out of the startup-budget figure and says how many are

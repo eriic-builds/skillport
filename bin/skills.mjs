@@ -179,7 +179,8 @@ function markdownReferences(text) {
   return references;
 }
 
-const reviewsPath = join(repoRoot, ".skillport", "reviews.json");
+// Kept outside the library: a committed or copied file must never count as your review.
+const reviewsPath = join(home, ".skillport", "reviews.json");
 
 function discoverSkills(root = skillsDir) {
   if (!existsSync(root)) return [];
@@ -604,6 +605,7 @@ function selectedClients() {
 }
 
 function linkAll({ dryRun = false } = {}) {
+  if (!dryRun) assertActiveSkillsSafe();
   const clients = selectedClients();
   const skills = discoverSkills();
   const links = clientLinks(clients, home, skillsDir, skills);
@@ -1172,13 +1174,55 @@ function scanSkills(args) {
   if (totals.blocked) process.exitCode = 1;
 }
 
+function blockedActiveSkills() {
+  const blocked = discoverSkills()
+    .map(({ folder, directory }) => ({ folder, directory, verdict: skillVerdict({ directory, folder, reviewsPath }) }))
+    .filter(({ verdict }) => verdict.state === "blocked")
+    .map(({ folder, directory, verdict }) => ({ folder, directory, reason: verdict.audit.ruleIds.join(", ") }));
+  // Discovery ignores links, but a client linked to all of skills/ would still follow one.
+  const linked = existsSync(skillsDir)
+    ? readdirSync(skillsDir, { withFileTypes: true })
+        .filter((entry) => entry.isSymbolicLink())
+        .map((entry) => ({ folder: entry.name, directory: join(skillsDir, entry.name), reason: "symlink" }))
+    : [];
+  return [...blocked, ...linked];
+}
+
+// Pulled files are already on disk, where some clients can see them, so anything
+// unreviewed moves to the shelf until you accept it on this machine.
+function quarantinePulledSkills() {
+  const blocked = blockedActiveSkills();
+  if (!blocked.length) return;
+  mkdirSync(shelfDir, { recursive: true });
+  const moved = [], stuck = [];
+  for (const { folder, directory, reason } of blocked) {
+    const target = join(shelfDir, folder);
+    if (pathState(target)) {
+      stuck.push(`  ${folder}: ${reason}`);
+      continue;
+    }
+    removeLinks(folder);
+    renameSync(directory, target);
+    moved.push(`  ${folder}: ${reason}`);
+  }
+  const report = ["Pulled skills failed the security check. Nothing was pushed."];
+  if (moved.length) {
+    report.push(
+      "Moved to shelf/, where no client loads them:",
+      ...moved,
+      'Read each one with "skills scan <name>". To keep it: "skills scan <name> --reviewed <token>", then "skills unshelve <name>".',
+      'To drop it: delete shelf/<name>. Syncing while it is still on the shelf publishes that move.',
+    );
+  }
+  if (stuck.length) report.push("Still in skills/ because shelf/ has the same name. Remove these yourself now:", ...stuck);
+  throw new Error(report.join("\n"));
+}
+
 // Connecting clients makes every active skill live, so refuse until the unreviewed ones are dealt with.
 function assertActiveSkillsSafe(heading = "Nothing was connected") {
-  const blocked = discoverSkills()
-    .map((skill) => ({ skill, verdict: skillVerdict({ directory: skill.directory, folder: skill.folder, reviewsPath }) }))
-    .filter(({ verdict }) => verdict.state === "blocked");
+  const blocked = blockedActiveSkills();
   if (!blocked.length) return;
-  const list = blocked.map(({ skill, verdict }) => `  ${skill.folder}: ${verdict.audit.ruleIds.join(", ")}`).join("\n");
+  const list = blocked.map(({ folder, reason }) => `  ${folder}: ${reason}`).join("\n");
   throw new Error(
     `${heading} because ${blocked.length === 1 ? "this skill fails" : "these skills fail"} the security check:\n${list}\n` +
       'Run "skills scan <name>" to read why. Remove the skill, or accept it after reading it with "skills scan <name> --reviewed <token>".',
@@ -1211,7 +1255,7 @@ async function confirm(question) {
   return answer === "y" || answer === "yes";
 }
 
-// Secrets, this machine's own review records, and half-finished import folders must never be published.
+// Secrets, this machine's own settings, and half-finished import folders must never be published.
 const sensitivePath =
   /(^|\/)(\.env(\..*)?|\.skillport|\.skillport-import-[^/]*|id_rsa[^/]*|id_ed25519[^/]*)(\/|$)|\.(pem|key|p12|pfx)$/i;
 
@@ -1349,8 +1393,7 @@ async function syncRepo(message, { yes = false } = {}) {
     );
   }
   // Reconcile after receiving remote skill changes, even if pushing fails.
-  // A client linked to the whole skills/ folder can already see pulled skills.
-  assertActiveSkillsSafe("Remote changes were pulled, but no links were updated and nothing was pushed");
+  quarantinePulledSkills();
   linkAll();
   run("git", ["push"]);
 }
@@ -1695,6 +1738,10 @@ async function importSkill(url, options = {}) {
       renameSync(entry.stage, entry.target);
       entry.stage = null;
       installed.push({ folder: entry.folder, target: entry.target });
+      // Findings reach this point only with a matching --reviewed token, typed on this machine.
+      if (entry.audit.findings.length) {
+        recordReview(reviewsPath, entry.folder, auditSkillForSecurity(entry.target));
+      }
       const location = isShelfImport ? "shelf" : "skills";
       console.log(`Imported ${entry.folder} to ${location}/ from ${url} at ${sha}.`);
     }
@@ -1846,6 +1893,15 @@ function useSkills(names) {
     );
   }
 
+  const unsafe = names.filter(
+    (name) => skillVerdict({ directory: available.get(name).directory, folder: name, reviewsPath }).state === "blocked",
+  );
+  if (unsafe.length) {
+    throw new Error(
+      `Nothing was copied because these skills fail the security check: ${unsafe.join(", ")}. Run "skills scan <name>" to read why.`,
+    );
+  }
+
   let commit = null;
   try {
     commit = capture("git", ["rev-parse", "HEAD"]);
@@ -1983,7 +2039,6 @@ async function main() {
   try {
     switch (command) {
       case "link":
-        if (!args.includes('--dry-run')) assertActiveSkillsSafe();
         linkAll({ dryRun: args.includes('--dry-run') });
         break;
       case "scan":
